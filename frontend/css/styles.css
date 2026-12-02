@@ -1,0 +1,490 @@
+/* Romford Holidays brand colours (Brand Guidelines, 24 Nov 2026): Navy #1C2655, Red #C94D3C, White */
+:root {
+  --navy: #1c2655;
+  --navy-light: #2b3770;
+  --red: #c94d3c;
+  --red-dark: #b03f30;
+  --gold: var(--red); /* legacy name, now the brand red */
+  --bg: #f4f7fa;
+  --card: #ffffff;
+  --border: #d9e2ec;
+  --text: #102a43;
+  --muted: #627d98;
+  --success: #0f766e;
+  --warning: #b45309;
+  --danger: #b91c1c;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.app-shell {
+  display: flex;
+  min-height: 100vh;
+}
+
+.sidebar {
+  width: 250px;
+  background: var(--navy);
+  color: #fff;
+  padding: 20px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.brand {
+  padding: 8px 10px 18px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+  margin-bottom: 8px;
+}
+
+.brand h1 {
+  margin: 0;
+  font-size: 1.05rem;
+  letter-spacing: 0.04em;
+  color: #fff;
+}
+
+.brand small {
+  color: #fff;
+  opacity: 0.75;
+  font-weight: 600;
+  font-size: 0.78rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.brand-logo {
+  display: block;
+  width: 150px;
+  height: auto;
+  margin-bottom: 8px;
+}
+
+.icon {
+  flex-shrink: 0;
+  vertical-align: middle;
+}
+
+.nav-btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: transparent;
+  border: none;
+  color: #cbd5e1;
+  text-align: left;
+  padding: 10px 12px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 0.94rem;
+  transition: background 0.15s, color 0.15s;
+}
+
+.nav-btn:hover,
+.nav-btn.active {
+  background: var(--navy-light);
+  color: #fff;
+}
+
+.nav-btn.active {
+  border-left: 3px solid var(--gold);
+}
+
+.main-content {
+  flex: 1;
+  padding: 24px 28px;
+  max-width: 1280px;
+  overflow-x: auto;
+}
+
+.view-section {
+  display: none;
+}
+
+.view-section.active {
+  display: block;
+}
+
+.card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 18px 20px;
+  margin-bottom: 18px;
+  box-shadow: 0 1px 3px rgba(16, 42, 67, 0.05);
+}
+
+.grid-2 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 14px;
+}
+
+.grid-3 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 14px;
+}
+
+label {
+  display: block;
+  font-size: 0.84rem;
+  font-weight: 600;
+  margin-bottom: 4px;
+  color: var(--navy-light);
+}
+
+input,
+select,
+textarea {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 0.92rem;
+  font-family: inherit;
+  background: #fff;
+}
+
+textarea {
+  min-height: 74px;
+  resize: vertical;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.btn-primary {
+  background: var(--navy);
+  color: #fff;
+}
+
+.btn-accent {
+  background: var(--red);
+  color: #fff;
+}
+
+.btn-accent:hover {
+  background: var(--red-dark);
+}
+
+.btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.btn-danger-outline {
+  color: var(--danger);
+}
+
+.btn-danger-outline:hover {
+  background: #fee2e2;
+}
+
+.btn-outline {
+  background: #fff;
+  border-color: var(--border);
+  color: var(--navy);
+}
+
+.btn-danger {
+  background: var(--danger);
+  color: #fff;
+}
+
+.btn-sm {
+  padding: 5px 10px;
+  font-size: 0.82rem;
+}
+
+.badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  background: #e2e8f0;
+  color: var(--navy);
+}
+
+.badge-success {
+  background: #d1fae5;
+  color: #065f46;
+}
+
+.badge-warning {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.badge-danger {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.checkbox-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 6px 0;
+}
+
+.checkbox-group label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 500;
+  margin: 0;
+}
+
+.checkbox-group input[type="checkbox"] {
+  width: auto;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+
+th,
+td {
+  text-align: left;
+  padding: 9px 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+th {
+  background: #f8fafc;
+  font-weight: 600;
+  color: var(--navy-light);
+}
+
+.chat-box {
+  height: 380px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 14px;
+  background: #f8fafc;
+  margin-bottom: 12px;
+}
+
+.chat-empty {
+  color: var(--muted);
+}
+
+.chat-row {
+  display: flex;
+  flex-direction: column;
+  margin-bottom: 12px;
+}
+
+.chat-row.user {
+  align-items: flex-end;
+}
+
+.chat-row.assistant {
+  align-items: flex-start;
+}
+
+.chat-msg {
+  max-width: 82%;
+  padding: 10px 14px;
+  border-radius: 10px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+}
+
+.chat-msg.user {
+  background: var(--navy);
+  color: #fff;
+  border-bottom-right-radius: 3px;
+}
+
+.chat-msg.assistant {
+  background: #fff;
+  border: 1px solid var(--border);
+  border-bottom-left-radius: 3px;
+}
+
+.chat-pending {
+  color: var(--muted);
+  font-style: italic;
+}
+
+/* Message actions: visible on hover/focus, always visible on touch screens */
+.chat-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-top: 3px;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+.chat-row:hover .chat-actions,
+.chat-row:focus-within .chat-actions {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .chat-actions {
+    opacity: 1;
+  }
+}
+
+.chat-box.is-busy .chat-actions {
+  visibility: hidden;
+}
+
+.msg-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 26px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.msg-action:hover {
+  background: #e7eaf3;
+  color: var(--navy);
+}
+
+.msg-action.danger:hover {
+  background: #fee2e2;
+  color: var(--danger);
+}
+
+.msg-status {
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 1px 7px;
+  margin-right: 4px;
+  border-radius: 999px;
+  background: #e2e8f0;
+  color: var(--navy);
+}
+
+.msg-status.pending {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.msg-status.accepted {
+  background: #d1fae5;
+  color: #065f46;
+}
+
+.msg-status.rejected {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.chat-row.editing .chat-msg {
+  max-width: 100%;
+  width: 82%;
+  background: #fff;
+  color: var(--text);
+  border: 2px solid var(--red);
+}
+
+.msg-edit-input {
+  min-height: 90px;
+}
+
+.msg-edit-note {
+  font-size: 0.78rem;
+  color: var(--muted);
+  margin: 6px 0;
+  white-space: normal;
+}
+
+.msg-edit-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.day-card {
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--navy);
+  border-radius: 8px;
+  padding: 14px;
+  margin-bottom: 12px;
+  background: #fff;
+}
+
+.toast {
+  position: fixed;
+  bottom: 20px;
+  right: 20px;
+  background: var(--navy);
+  color: #fff;
+  padding: 10px 16px;
+  border-radius: 8px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.18);
+  display: none;
+  z-index: 999;
+}
+
+@media (max-width: 840px) {
+  .app-shell {
+    flex-direction: column;
+  }
+  .sidebar {
+    width: 100%;
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+}
+
+.msg-status.superseded {
+  background: #eef0f5;
+  color: #5b6478;
+}
+
+/* Formatted AI replies (headings, lists, bold) */
+.chat-msg.md {
+  white-space: normal;
+  max-width: 88%;
+}
+.chat-msg.md h4 {
+  margin: 12px 0 4px;
+  font-size: 0.95rem;
+  color: var(--navy);
+}
+.chat-msg.md h4:first-child { margin-top: 0; }
+.chat-msg.md p { margin: 4px 0; }
+.chat-msg.md ul,
+.chat-msg.md ol {
+  margin: 4px 0 6px;
+  padding-left: 20px;
+}
+.chat-msg.md li { margin: 2px 0; }
+.chat-msg.md strong { color: var(--navy); }
