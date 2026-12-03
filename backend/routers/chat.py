@@ -106,6 +106,9 @@ def _itinerary_context(db: Session, thread: ChatThread) -> Optional[Dict[str, An
     if ctx:
         for key in ("title", "destination_country", "destination_cities", "num_days", "num_nights"):
             ctx[key] = serialized[key]
+        # Database ids mean nothing to the AI; dropping them keeps the prompt shorter.
+        for key in ("id", "validation_warnings", "created_at", "created_by", "change_summary", "is_approved"):
+            ctx.pop(key, None)
     return ctx
 
 

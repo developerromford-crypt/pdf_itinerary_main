@@ -12,8 +12,10 @@ from backend.models import (
     ItineraryActivity,
     ItineraryDay,
     ItineraryVersion,
+    GeneratedPDF,
     Transportation,
 )
+from backend.config import PDF_STORAGE_DIR
 from backend.services.validation import validate_itinerary_data
 
 
@@ -27,9 +29,70 @@ def _photo_queries(version: ItineraryVersion) -> Dict[str, Any]:
     return {"cover": snap.get("cover_photo_query") or None, "days": days}
 
 
+TRIP_EXTRA_KEYS = ("overview", "trip_highlights", "good_to_know", "suggestions", "cover_photo_query")
+DAY_EXTRA_KEYS = ("highlights", "tip", "photo_query")
+
+
+def _snapshot(version: Optional[ItineraryVersion]) -> Dict[str, Any]:
+    return version.snapshot_json if version is not None and isinstance(version.snapshot_json, dict) else {}
+
+
+def _day_extras(snap: Dict[str, Any]) -> Dict[int, Dict[str, Any]]:
+    """Per-day AI details (highlights, tip, photo subject) kept in the version snapshot, by day number."""
+    out: Dict[int, Dict[str, Any]] = {}
+    for d in snap.get("days") or []:
+        if isinstance(d, dict) and d.get("day_number") is not None:
+            try:
+                out[int(d["day_number"])] = {k: d[k] for k in DAY_EXTRA_KEYS if d.get(k)}
+            except (TypeError, ValueError):
+                continue
+    return out
+
+
+def _as_list(value: Any) -> List[str]:
+    if isinstance(value, list):
+        return [str(v).strip() for v in value if str(v).strip()]
+    if isinstance(value, str) and value.strip():
+        return [value.strip()]
+    return []
+
+
+def carry_forward_extras(update_data: Dict[str, Any], previous: Optional[ItineraryVersion]) -> Dict[str, Any]:
+    """
+    Keep the AI's rich details when a new version is saved without them (e.g. from the editor,
+    which does not show overview, highlights or tips). Values in update_data always win.
+    """
+    snap = _snapshot(previous)
+    if not snap:
+        return update_data
+    merged = dict(update_data)
+    for key in TRIP_EXTRA_KEYS:
+        if not merged.get(key) and snap.get(key):
+            merged[key] = snap[key]
+    old_days = _day_extras(snap)
+    new_days = []
+    for d in merged.get("days") or []:
+        if isinstance(d, dict):
+            try:
+                extras = old_days.get(int(d.get("day_number")), {})
+            except (TypeError, ValueError):
+                extras = {}
+            d = {**{k: v for k, v in extras.items() if not d.get(k)}, **d}
+        new_days.append(d)
+    if "days" in merged:
+        merged["days"] = new_days
+    return merged
+
+
 def serialize_version(version: ItineraryVersion) -> Dict[str, Any]:
+    snap = _snapshot(version)
+    day_extras = _day_extras(snap)
     return {
         "photo_queries": _photo_queries(version),
+        "overview": snap.get("overview") or "",
+        "trip_highlights": _as_list(snap.get("trip_highlights")),
+        "good_to_know": _as_list(snap.get("good_to_know")),
+        "suggestions": _as_list(snap.get("suggestions")),
         "id": version.id,
         "version_number": version.version_number,
         "change_summary": version.change_summary,
@@ -57,6 +120,8 @@ def serialize_version(version: ItineraryVersion) -> Dict[str, Any]:
                 "meals": d.meals,
                 "transport_mode": d.transport_mode,
                 "internal_notes": d.internal_notes,
+                "highlights": _as_list(day_extras.get(d.day_number, {}).get("highlights")),
+                "tip": str(day_extras.get(d.day_number, {}).get("tip") or ""),
                 "activities": [
                     {
                         "id": a.id,
@@ -317,6 +382,12 @@ def create_new_version(
     if not itinerary:
         raise ValueError(f"Itinerary {itinerary_id} not found.")
 
+    previous = next(
+        (v for v in itinerary.versions if v.version_number == itinerary.current_version_number),
+        itinerary.versions[-1] if itinerary.versions else None,
+    )
+    update_data = carry_forward_extras(update_data, previous)
+
     if update_data.get("title"):
         itinerary.title = update_data["title"]
     if update_data.get("destination_country"):
@@ -405,6 +476,50 @@ def approve_itinerary_version(db: Session, itinerary_id: int, version_number: Op
     )
     db.commit()
     return get_itinerary_by_id(db, itinerary.id)
+
+
+def delete_itinerary(db: Session, itinerary_id: int) -> bool:
+    """
+    Permanently delete an itinerary with all its versions, days and stored PDFs.
+    Chats made from it are kept: they are unlinked, and the plan they last saved becomes their open
+    draft again, so the consultant can keep chatting or make a new PDF from them.
+    Returns False when the itinerary does not exist.
+    """
+    itinerary = db.query(Itinerary).filter(Itinerary.id == itinerary_id).first()
+    if not itinerary:
+        return False
+
+    for thread in list(itinerary.chat_threads):
+        if not thread.pending_proposal:
+            saved = next(
+                (m for m in sorted(thread.messages, key=lambda m: (m.created_at, m.id), reverse=True)
+                 if m.proposal_status == "accepted" and m.proposal_json),
+                None,
+            )
+            if saved:
+                saved.proposal_status = "pending"
+                thread.pending_proposal = saved.proposal_json
+        thread.itinerary_id = None
+
+    pdfs = db.query(GeneratedPDF).filter(GeneratedPDF.itinerary_id == itinerary_id).all()
+    for pdf in pdfs:
+        try:
+            (PDF_STORAGE_DIR / pdf.filename).unlink(missing_ok=True)
+        except OSError:
+            pass  # the stored copy is removed below either way
+        db.delete(pdf)
+
+    db.add(AuditLog(
+        actor="staff",
+        action="itinerary_deleted",
+        entity_type="itinerary",
+        entity_id=str(itinerary_id),
+        details={"title": itinerary.title, "versions": len(itinerary.versions)},
+    ))
+    db.flush()
+    db.delete(itinerary)
+    db.commit()
+    return True
 
 
 def get_itinerary_by_id(db: Session, itinerary_id: int) -> Optional[Itinerary]:

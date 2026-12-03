@@ -37,6 +37,7 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.platypus import (
     BaseDocTemplate,
+    KeepTogether,
     Flowable,
     Frame,
     NextPageTemplate,
@@ -780,11 +781,26 @@ def _collect_photos(
             if not day_second[number] and len(acts) > 1 and _subject_terms(acts[1]["title"]):
                 plan(f"day{number}b", (f"{acts[1]['title']} {city}", _subject_terms(acts[1]["title"]), [city]))
 
-        found = photo_lookup.find_photos(requests) if requests else {}
+        # A city seen on several days needs several different photos of it.
+        city_days: Dict[str, int] = {}
+        for idx, day in enumerate(days):
+            city = day.get("destination_city") or (cities[idx % len(cities)] if cities else country)
+            city_days[f"{city} {country}"] = city_days.get(f"{city} {country}", 0) + 1
+        want = {query: min(4, n + 1) for query, n in city_days.items()}
+        found = photo_lookup.find_photos(requests, want=want) if requests else {}
 
         def from_online(slot: str) -> Optional[Path]:
             for query, _subject, _place in slot_requests.get(slot, []):
                 for photo in found.get(query, []):
+                    if photo.path not in used:
+                        return take(Path(photo.path), photo.title, photo.credit)
+            return None
+
+        def any_unused(prefer: str) -> Optional[Path]:
+            """Any photo found for this trip that is not used yet, photos of `prefer` first."""
+            queries = sorted(found, key=lambda q: 0 if prefer and photo_lookup.mentions([prefer], q) else 1)
+            for query in queries:
+                for photo in found[query]:
                     if photo.path not in used:
                         return take(Path(photo.path), photo.title, photo.credit)
             return None
@@ -794,6 +810,28 @@ def _collect_photos(
         for number in numbers:
             day_main[number] = day_main[number] or from_online(f"day{number}")
             day_second[number] = day_second[number] or from_online(f"day{number}b")
+        # Days whose own searches found nothing get another photo of the trip instead of an empty panel.
+        for idx, number in enumerate(numbers):
+            if not day_main[number]:
+                city = days[idx].get("destination_city") or ""
+                day_main[number] = any_unused(city)
+        # Spare photos of the same city become each day's second picture.
+        for idx, number in enumerate(numbers):
+            city = days[idx].get("destination_city") or ""
+            if not day_second[number] and city:
+                spare = next((p for q in found if photo_lookup.mentions([city], q)
+                              for p in found[q] if p.path not in used), None)
+                if spare:
+                    day_second[number] = take(Path(spare.path), spare.title, spare.credit)
+
+    # Last resort: never leave the cover, overview or a day without a picture when the trip has any photo.
+    every = [p for p in [cover, hero] + list(day_main.values()) + list(day_second.values()) if p]
+    if every:
+        cover = cover or hero or every[0]
+        hero = hero or next((p for p in every if p != cover), cover)
+        for idx, number in enumerate(numbers):
+            if not day_main[number]:
+                day_main[number] = every[(idx + 1) % len(every)]
 
     days_out: Dict[int, List[Tuple[Path, str]]] = {}
     for number in numbers:
@@ -880,6 +918,124 @@ def _photo_pair(paths: List[Tuple[Path, str]], content_w: float, st: Dict[str, P
     return tbl
 
 
+def _truncate(text: str, limit: int) -> str:
+    """Shorten at a word boundary, adding an ellipsis only when something was cut."""
+    text = (text or "").strip()
+    if len(text) <= limit:
+        return text
+    return text[:limit].rsplit(" ", 1)[0].rstrip(",.;:") + "…"
+
+
+def _bullets(items: List[str], st: Dict[str, ParagraphStyle], mark: str = "•") -> List[Flowable]:
+    return [Paragraph(_e(item), st["bullet"], bulletText=mark) for item in items if str(item).strip()]
+
+
+def _two_column_bullets(items: List[str], content_w: float, st: Dict[str, ParagraphStyle]) -> Optional[Table]:
+    items = [i for i in items if str(i).strip()]
+    if not items:
+        return None
+    half = (len(items) + 1) // 2
+    tbl = Table([[_bullets(items[:half], st), _bullets(items[half:], st)]], colWidths=[content_w / 2, content_w / 2])
+    tbl.setStyle(TableStyle([
+        ("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (0, 0), 0),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 8), ("TOPPADDING", (0, 0), (-1, -1), 0),
+    ]))
+    return tbl
+
+
+def _tip_box(tip: str, content_w: float, st: Dict[str, ParagraphStyle]) -> Table:
+    box = Table([[Paragraph(f'<font name="{FONT_BOLD}" color="#C94D3C">LOCAL TIP</font>&nbsp;&nbsp;{_e(tip)}', st["body"])]],
+                colWidths=[content_w])
+    box.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#FFF6EC")),
+        ("LINEBEFORE", (0, 0), (0, -1), 2.5, ORANGE),
+        ("LEFTPADDING", (0, 0), (-1, -1), 12), ("RIGHTPADDING", (0, 0), (-1, -1), 12),
+        ("TOPPADDING", (0, 0), (-1, -1), 8), ("BOTTOMPADDING", (0, 0), (-1, -1), 8),
+    ]))
+    return box
+
+
+def _photo_mosaic(paths: List[Path], content_w: float, height: float) -> Optional[Table]:
+    """A row of up to three photos with small gaps."""
+    paths = paths[:3]
+    if len(paths) < 2:
+        return None
+    gap = 3 * mm
+    cell_w = (content_w - gap * (len(paths) - 1)) / len(paths)
+    tbl = Table([[CroppedImage(p, cell_w, height, radius=1.5 * mm) for p in paths]],
+                colWidths=[cell_w + (gap if i < len(paths) - 1 else 0) for i in range(len(paths))])
+    tbl.setStyle(TableStyle([("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+                             ("TOPPADDING", (0, 0), (-1, -1), 0), ("BOTTOMPADDING", (0, 0), (-1, -1), 0)]))
+    return tbl
+
+
+def _mosaic_photos(ctx: Dict[str, Any]) -> List[Path]:
+    """Three different day photos spread across the trip, for the overview page."""
+    picks: List[Path] = []
+    numbers = sorted(ctx["day_photos"])
+    if not numbers:
+        return picks
+    for frac in (0.2, 0.5, 0.85):
+        n = numbers[min(len(numbers) - 1, int(len(numbers) * frac))]
+        for path, _caption in ctx["day_photos"][n]:
+            if path not in picks and path != ctx.get("hero"):
+                picks.append(path)
+                break
+    return picks
+
+
+def _overview_block(ctx: Dict[str, Any], st: Dict[str, ParagraphStyle], heading: str) -> List[Flowable]:
+    """Trip introduction and highlights written by the AI during the chat."""
+    content_w = ctx["content_w"]
+    out: List[Flowable] = []
+    if ctx.get("overview"):
+        out.append(Paragraph(_e(ctx["overview"]), ParagraphStyle("Intro", parent=st["body"], fontSize=10.2, leading=15.5)))
+    highlights = _two_column_bullets(ctx.get("trip_highlights") or [], content_w, st)
+    if highlights:
+        out.append(Paragraph(heading, st["h2"]))
+        out.append(highlights)
+    mosaic = _photo_mosaic(_mosaic_photos(ctx), content_w, 38 * mm)
+    if mosaic:
+        out.append(Spacer(1, 8))
+        out.append(mosaic)
+    return out
+
+
+def _day_details(day: Dict[str, Any], ctx: Dict[str, Any], st: Dict[str, ParagraphStyle]) -> List[Flowable]:
+    """Highlights and local tip for one day (from the chat), placed under the day summary."""
+    out: List[Flowable] = []
+    highlights = [h for h in day.get("highlights") or [] if str(h).strip()]
+    if highlights:
+        out.append(Paragraph("DAY HIGHLIGHTS", st["section"]))
+        out.extend(_bullets(highlights, st))
+    return out
+
+
+def _advice_sections(ctx: Dict[str, Any], st: Dict[str, ParagraphStyle]) -> List[Flowable]:
+    """'Good to know' and 'Our suggestions' from the chat, for the package page."""
+    content_w = ctx["content_w"]
+    head = st["section"] if ctx["style"] == "thailand" else st["h2"]
+    out: List[Flowable] = []
+    good = ctx.get("good_to_know") or []
+    if good:
+        out.append(Paragraph("GOOD TO KNOW BEFORE YOU GO", head))
+        tbl = _two_column_bullets(good, content_w, st)
+        if tbl:
+            out.append(tbl)
+    ideas = ctx.get("suggestions") or []
+    if ideas:
+        out.append(Paragraph("OUR SUGGESTIONS FOR YOUR TRIP", head))
+        box = Table([[_bullets(ideas, st, "+")]], colWidths=[content_w])
+        box.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (-1, -1), SOFT), ("LINEBEFORE", (0, 0), (0, -1), 2.5, NAVY),
+            ("LEFTPADDING", (0, 0), (-1, -1), 12), ("RIGHTPADDING", (0, 0), (-1, -1), 12),
+            ("TOPPADDING", (0, 0), (-1, -1), 8), ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+        ]))
+        out.append(box)
+        out.append(Paragraph("Optional extras are quoted separately on request.", st["small"]))
+    return out
+
+
 def _credits_block(credits: List[str], st: Dict[str, ParagraphStyle]) -> List[Flowable]:
     if not credits:
         return []
@@ -917,12 +1073,13 @@ def _build_europe_story(ctx: Dict[str, Any], st: Dict[str, ParagraphStyle]) -> L
     if ctx["hero"]:
         story.append(PhotoBanner(ctx["hero"], content_w, 70 * mm, radius=1.5 * mm))
         story.append(Spacer(1, 8))
+    story.extend(_overview_block(ctx, st, "TRIP HIGHLIGHTS"))
 
     if days:
-        story.append(Paragraph("TOUR HIGHLIGHTS", st["h2"]))
-        for idx, day in enumerate(days[:4]):
+        story.append(Paragraph("YOUR JOURNEY DAY BY DAY", st["h2"]))
+        for idx, day in enumerate(days):
             city = (day.get("destination_city") or "").upper()
-            summary = (day.get("summary") or "")[:170]
+            summary = _truncate(day.get("summary") or "", 230)
             text = [
                 Paragraph(_e((day.get("title") or f"Day {idx + 1}").upper()), ParagraphStyle(
                     "HlTitle", fontName=FONT_NARROW_BOLD, fontSize=14, leading=17, textColor=NAVY)),
@@ -978,9 +1135,13 @@ def _build_europe_story(ctx: Dict[str, Any], st: Dict[str, ParagraphStyle]) -> L
         if day.get("summary"):
             story.append(Spacer(1, 8))
             story.append(Paragraph(_e(day["summary"]), st["body"]))
+        story.extend(_day_details(day, ctx, st))
 
         story.append(Paragraph(f"YOUR DAY {day_no} ACTIVITIES", st["section"]))
         story.extend(_activity_flowables(day.get("activities") or [], st, day_no))
+        if day.get("tip"):
+            story.append(Spacer(1, 6))
+            story.append(_tip_box(day["tip"], content_w, st))
 
         overnight = day.get("destination_city") or ""
         meals = day.get("meals") or "Own arrangements"
@@ -999,8 +1160,9 @@ def _build_europe_story(ctx: Dict[str, Any], st: Dict[str, ParagraphStyle]) -> L
         extra = day_photos[1:3]
         pair = _photo_pair(extra, content_w, st)
         if pair:
+            # Only when it fits on the day's page: a photo alone on an extra page looks unfinished.
             story.append(Spacer(1, 12))
-            story.append(pair)
+            story.append(FitOrSkip(pair))
 
     # --- Package page
     story.append(PageBreak())
@@ -1012,8 +1174,9 @@ def _build_europe_story(ctx: Dict[str, Any], st: Dict[str, ParagraphStyle]) -> L
     story.extend(_inclusion_icons(ctx, content_w))
     story.extend(_inc_exc_columns(ctx, content_w, st))
     story.extend(_transport_and_info(ctx, st, content_w))
+    story.extend(_advice_sections(ctx, st))
     story.append(Spacer(1, 10))
-    story.append(_booking_terms_box(content_w, st))
+    story.append(KeepTogether([_booking_terms_box(content_w, st)]))
     story.extend(_credits_block(ctx["credits"], st))
     return story
 
@@ -1090,6 +1253,7 @@ def _build_thailand_story(ctx: Dict[str, Any], st: Dict[str, ParagraphStyle]) ->
     if ctx["hero"]:
         story.append(CroppedImage(ctx["hero"], content_w, 58 * mm, radius=2 * mm))
         story.append(Spacer(1, 6))
+    story.extend(_overview_block(ctx, st, "Trip highlights"))
     if ctx["accommodations"]:
         story.append(Paragraph("Your accommodation", st["h2"]))
         story.append(_accommodation_table(ctx["accommodations"], content_w, st))
@@ -1140,8 +1304,12 @@ def _build_thailand_story(ctx: Dict[str, Any], st: Dict[str, ParagraphStyle]) ->
         if day.get("summary"):
             story.append(Spacer(1, 10))
             story.append(Paragraph(_e(day["summary"]), st["body"]))
+        story.extend(_day_details(day, ctx, st))
         story.append(Paragraph(f"YOUR DAY {day_no} ACTIVITIES", st["section"]))
         story.extend(_activity_flowables(day.get("activities") or [], st, day_no))
+        if day.get("tip"):
+            story.append(Spacer(1, 6))
+            story.append(_tip_box(day["tip"], content_w, st))
 
         overnight = day.get("destination_city") or ""
         meals = day.get("meals") or "Own arrangements"
@@ -1158,8 +1326,9 @@ def _build_thailand_story(ctx: Dict[str, Any], st: Dict[str, ParagraphStyle]) ->
         story.append(strip)
         pair = _photo_pair(day_photos[1:3], content_w, st)
         if pair:
+            # Only when it fits on the day's page: a photo alone on an extra page looks unfinished.
             story.append(Spacer(1, 12))
-            story.append(pair)
+            story.append(FitOrSkip(pair))
 
     # --- Package page
     story.append(PageBreak())
@@ -1184,8 +1353,9 @@ def _build_thailand_story(ctx: Dict[str, Any], st: Dict[str, ParagraphStyle]) ->
     ]))
     story.append(two)
     story.extend(_transport_and_info(ctx, st, content_w))
+    story.extend(_advice_sections(ctx, st))
     story.append(Spacer(1, 10))
-    story.append(_booking_terms_box(content_w, st))
+    story.append(KeepTogether([_booking_terms_box(content_w, st)]))
     story.extend(_credits_block(ctx["credits"], st))
     story.append(Spacer(1, 14))
     thanks = Table(
@@ -1265,6 +1435,10 @@ def generate_itinerary_pdf(
         "inclusions": version.get("inclusions") or [],
         "exclusions": version.get("exclusions") or [],
         "important_info": version.get("important_info"),
+        "overview": (version.get("overview") or "").strip(),
+        "trip_highlights": version.get("trip_highlights") or [],
+        "good_to_know": version.get("good_to_know") or [],
+        "suggestions": version.get("suggestions") or [],
         "cover_photo": photos["cover"],
         "hero": photos["hero"],
         "day_photos": photos["days"],

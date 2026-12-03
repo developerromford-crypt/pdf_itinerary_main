@@ -19,6 +19,10 @@ Return ONLY valid JSON (no markdown fences) matching this exact structure:
   "children": 0,
   "children_ages": "e.g. '8' or null",
   "cover_photo_query": "Most iconic real landmark or view of the trip, with its city, e.g. 'Bay of Kotor Montenegro'",
+  "overview": "4-6 inviting sentences describing the whole journey: route, pace, travel style, what makes it special.",
+  "trip_highlights": ["6-8 short highlight lines, e.g. 'Sunset over the Alhambra in Granada'"],
+  "good_to_know": ["Visa / entry", "Weather in the travel month", "Driving or transfer tips", "Money, tipping, local customs"],
+  "suggestions": ["2-4 optional extras, upgrades or alternatives the customer may like"],
   "inclusions": ["Item 1", "Item 2"],
   "exclusions": ["Item 1", "Item 2"],
   "important_info": "Visa, driving, seasonal notes.",
@@ -50,7 +54,9 @@ Return ONLY valid JSON (no markdown fences) matching this exact structure:
       "destination_city": "City",
       "route_summary": "Airport -> City Centre",
       "driving_hours": 1.0,
-      "summary": "Overview of the day.",
+      "summary": "4-6 vivid, specific sentences about the day: what the traveller sees and does, the drive, the feel of the place.",
+      "highlights": ["3-5 short bullet lines with the day's key sights and experiences"],
+      "tip": "One practical local tip for this day (best time to visit, what to book ahead, where to eat).",
       "hotel_name": "To be confirmed.",
       "hotel_category": "4-star",
       "meals": "Breakfast",
@@ -61,7 +67,7 @@ Return ONLY valid JSON (no markdown fences) matching this exact structure:
         {
           "sort_order": 1,
           "title": "Activity Name",
-          "description": "Short description.",
+          "description": "2-3 sentences: what it is, why it is worth it, how long to allow.",
           "time_of_day": "Afternoon",
           "location": "City",
           "booking_status": "To be confirmed."
@@ -78,6 +84,9 @@ CRITICAL RULES:
    well-known, real place the traveller actually sees (landmark, old town, bay, temple, castle) plus its city, using the
    name most commonly used in English. Never use generic words like "arrival", "hotel", "transfer" or "free day";
    on travel-only days, name the most scenic place on that day's route.
+5. The customer PDF is built ONLY from this JSON, so it must hold every detail from the conversation: each day needs
+   a full "summary", "highlights", a "tip" and 2-4 activities with real descriptions. Fill "overview",
+   "trip_highlights", "good_to_know" and "suggestions" too. Never leave them short or empty.
 """
 
 
@@ -267,18 +276,23 @@ HOW THE CONVERSATION WORKS
 WHAT TO RETURN
 Return ONLY one JSON object (no markdown fences): {"reply": "...", "proposed_itinerary": <itinerary JSON or null>}
 
-"reply" is shown to the consultant in the chat. Write clear, friendly English using simple Markdown
-(## headings, - bullets, **bold**). Never paste JSON into the reply.
+"reply" is shown to the consultant in a chat window, like a ChatGPT answer. Style rules:
+- Start with one short friendly sentence, then use Markdown sections: "## Heading", "### Sub-heading", "- bullet",
+  "  - nested bullet" (two spaces), and **bold** for labels such as **Drive:**, **Stay:**, **Highlights:**.
+- Put details in bullet points, never long paragraphs. Keep each bullet to one or two lines.
+- No emojis, no tables, and never paste JSON into the reply.
 When you create a new plan, the reply must contain these sections:
-## Trip overview - route, nights in each city, travel style and pace.
-## Day-by-day plan - one bullet per day: **Day N - Title**: main sights and activities; add drive time when driving.
-## Where to stay - suggested area and hotel category for each city (any hotel names are suggestions, subject to availability).
-## Good to know - visa, weather for the travel month, driving or transfer tips, local tips for this trip.
-## Suggestions - 2 to 4 concrete optional extras, upgrades or alternatives the customer may like.
-Finish with up to 3 short questions about details that are still missing (for example number of travellers,
-hotel category, meal plan, budget). Do not ask about details already given.
-When you change an existing plan, start with ## What changed (bullets), then the updated ## Day-by-day plan, then
-## Suggestions if useful. When nothing changes, just answer the question helpfully.
+## Trip overview - bullets for route, nights in each city, travel style, pace and total driving.
+## Day-by-day plan - for EVERY day a "### Day N - Title" sub-heading followed by 3-5 bullets: main sights and
+   activities, **Drive:** time and distance when driving, **Stay:** overnight city, **Tip:** one local tip.
+## Where to stay - one bullet per city: suggested area and hotel category (hotel names are suggestions, subject to availability).
+## Good to know - bullets for visa, weather in the travel month, driving or transfer tips, money and local customs.
+## Suggestions - 2 to 4 bullets with concrete optional extras, upgrades or alternatives.
+## Questions - up to 3 short bullets about details still missing (travellers, hotel category, meal plan, budget).
+   Do not ask about details already given; leave this section out if nothing is missing.
+When you change an existing plan, start with ## What changed (bullets), then the updated days as "### Day N - Title"
+blocks for the days that changed, then ## Suggestions if useful. When nothing changes, just answer the question
+helpfully with bullets.
 """
 
 

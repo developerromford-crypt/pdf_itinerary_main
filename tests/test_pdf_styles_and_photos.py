@@ -60,10 +60,37 @@ def test_library_photos_follow_itinerary_keywords_not_day_numbers():
     ]
     photos = g._collect_photos("Thailand", ["Bangkok"], days, online=False, title="Bangkok city break")
     assert photos["days"][2][0][0].name == "thailand_day5.png"
-    assert photos["days"][1] == []  # nothing in the library is about this day
-    # No "pattaya" anywhere in the trip, so the Pattaya cover is not used
-    assert photos["cover"] is None
+    # Nothing in the library is about Day 1, so it reuses a photo of this trip instead of an empty panel
+    assert photos["days"][1][0][0].name == "thailand_day5.png"
+    # No "pattaya" anywhere in the trip, so the Pattaya cover is never picked; the trip's own photo fills the cover
+    assert photos["cover"].name == "thailand_day5.png"
+    assert all("Pattaya" not in credit for credit in photos["credits"])
     assert any("Marble Temple" in credit for credit in photos["credits"])
+
+
+def test_every_day_gets_a_photo_when_its_own_search_finds_nothing(monkeypatch):
+    """A day whose landmark search returns nothing borrows another photo of the trip (no empty navy panel)."""
+    from backend.pdf.images import Photo
+
+    def fake_find(requests, want_per_query=1, want=None):
+        found = {}
+        for query, _subject, _place in requests:
+            if query == "Seville Spain":
+                found[query] = [Photo(path=str(g.PHOTO_DIR / f"thailand_day{i}.png"), title=f"Seville {i}",
+                                      artist="", licence="CC BY 4.0", query=query) for i in (1, 2, 3)]
+            else:
+                found[query] = []
+        return found
+
+    monkeypatch.setattr(g.photo_lookup, "find_photos", fake_find)
+    monkeypatch.setattr(g, "_load_library", lambda: [])
+    days = [
+        {"day_number": 1, "title": "Arrive Seville", "destination_city": "Seville", "activities": [{"title": "Unknownplace Walk"}]},
+        {"day_number": 2, "title": "Granada", "destination_city": "Granada", "activities": [{"title": "Nothingfound Palace"}]},
+    ]
+    photos = g._collect_photos("Spain", ["Seville", "Granada"], days, online=True, title="Andalusia")
+    assert photos["cover"] is not None and photos["hero"] is not None
+    assert photos["days"][1] and photos["days"][2]
 
 
 def test_phuket_trip_does_not_reuse_pattaya_photos():

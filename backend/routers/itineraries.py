@@ -9,6 +9,7 @@ from backend.services.itinerary_service import (
     approve_itinerary_version,
     create_itinerary_with_initial_version,
     create_new_version,
+    delete_itinerary,
     find_similar_itineraries,
     get_itinerary_by_id,
     search_itineraries,
@@ -91,6 +92,14 @@ def get_itinerary(
     if not itinerary:
         raise HTTPException(status_code=404, detail="Itinerary not found")
     return serialize_itinerary(itinerary, version_number=version)
+
+
+@router.delete("/{itinerary_id}")
+def remove_itinerary(itinerary_id: int, db: Session = Depends(get_db)):
+    """Delete an itinerary for good (versions and PDFs too). Chats made from it are kept."""
+    if not delete_itinerary(db, itinerary_id):
+        raise HTTPException(status_code=404, detail="Itinerary not found")
+    return {"deleted": True, "itinerary_id": itinerary_id}
 
 
 @router.post("/{itinerary_id}/versions")

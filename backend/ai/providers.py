@@ -6,12 +6,12 @@ FALLBACK_ORDER = ["anthropic", "gemini", "omniroute"]
 AI_PROVIDERS: Dict[str, dict] = {
     "openai": {
         "display_name": "OpenAI",
-        "default_model": "gpt-4o-mini",
+        "default_model": "gpt-4.1-mini",
         "available_models": [
-            "gpt-4o-mini",
-            "gpt-4o",
             "gpt-4.1-mini",
+            "gpt-4o-mini",
             "gpt-4.1",
+            "gpt-4o",
         ],
         "api_base_url": None,
         "litellm_prefix": "",

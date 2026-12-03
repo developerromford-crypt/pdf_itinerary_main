@@ -74,7 +74,8 @@ class Itinerary(Base):
 
     customer = relationship("Customer", back_populates="itineraries")
     versions = relationship("ItineraryVersion", back_populates="itinerary", cascade="all, delete-orphan", order_by="ItineraryVersion.version_number")
-    chat_threads = relationship("ChatThread", back_populates="itinerary", cascade="all, delete-orphan")
+    # Deleting an itinerary keeps its chats (they are unlinked, not deleted).
+    chat_threads = relationship("ChatThread", back_populates="itinerary")
 
     __table_args__ = (
         Index("ix_itineraries_country_days", "destination_country", "num_days"),

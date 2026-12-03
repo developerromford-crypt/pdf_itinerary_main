@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Romford Holidays – AI Itinerary Creation System</title>
   <link rel="icon" type="image/svg+xml" href="/static/img/romford-icon.svg" />
-  <link rel="stylesheet" href="/static/css/styles.css?v=2026120103" />
+  <link rel="stylesheet" href="/static/css/styles.css?v=2026120301" />
 </head>
 <body>
   <div class="app-shell">
@@ -77,24 +77,18 @@
             </div>
           </div>
 
-          <button class="btn btn-accent btn-sm" id="chat-generate-pdf-btn"><span data-icon="pdf"></span><span class="btn-label">Generate Itinerary PDF</span></button>
-          <div id="chat-pdf-links" style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:8px 0;"></div>
-
           <div class="chat-box" id="chat-messages"></div>
 
-          <div id="chat-proposal-bar" class="card" style="display:none; background:#fffbeb; border-color:#f59e0b;">
-            <strong>Draft itinerary ready</strong>
-            <p style="margin:6px 0; font-size:0.88rem;">Keep chatting to add requirements or change anything. When the customer is happy, click <b>Generate Itinerary PDF</b> (it saves the draft automatically).</p>
-            <div style="display:flex; gap:8px;">
-              <button class="btn btn-primary btn-sm" id="chat-accept-btn"><span data-icon="check"></span>Accept &amp; Save Version</button>
-              <button class="btn btn-danger btn-sm" id="chat-reject-btn"><span data-icon="close"></span>Reject Proposal</button>
+          <div class="chat-composer">
+            <textarea id="chat-input" rows="2" placeholder="Message the AI: add a requirement or change anything (e.g. 'Add Rhine Falls on Day 5' or 'Make hotels 4-star')..."></textarea>
+            <div class="chat-composer-actions">
+              <button class="btn btn-primary" id="chat-send-btn" title="Send (Enter)"><span data-icon="send"></span>Send</button>
+              <span class="composer-divider" aria-hidden="true"></span>
+              <button class="btn btn-accent" id="chat-generate-pdf-btn" title="Create the customer PDF from this chat"><span data-icon="pdf"></span><span class="btn-label">Generate Itinerary PDF</span></button>
             </div>
           </div>
-
-          <div style="display:flex; gap:8px;">
-            <textarea id="chat-input" style="min-height:54px;" placeholder="Paste a customer enquiry or ask to modify the linked itinerary (e.g. 'Add Rhine Falls on Day 5' or 'Change hotel to 4-star')..."></textarea>
-            <button class="btn btn-primary" id="chat-send-btn" title="Send (Enter)"><span data-icon="send"></span>Send</button>
-          </div>
+          <div class="chat-composer-hint">Enter to send · Shift+Enter for a new line</div>
+          <div id="chat-pdf-links" class="chat-pdf-links"></div>
         </div>
       </section>
 
@@ -200,12 +194,12 @@
 
   <div id="toast" class="toast"></div>
 
-  <script src="/static/js/icons.js?v=2026120103"></script>
-  <script src="/static/js/api.js?v=2026120103"></script>
-  <script src="/static/js/chatbot.js?v=2026120103"></script>
-  <script src="/static/js/editor.js?v=2026120103"></script>
-  <script src="/static/js/library.js?v=2026120103"></script>
-  <script src="/static/js/settings.js?v=2026120103"></script>
-  <script src="/static/js/app.js?v=2026120103"></script>
+  <script src="/static/js/icons.js?v=2026120301"></script>
+  <script src="/static/js/api.js?v=2026120301"></script>
+  <script src="/static/js/chatbot.js?v=2026120301"></script>
+  <script src="/static/js/editor.js?v=2026120301"></script>
+  <script src="/static/js/library.js?v=2026120301"></script>
+  <script src="/static/js/settings.js?v=2026120301"></script>
+  <script src="/static/js/app.js?v=2026120301"></script>
 </body>
 </html>

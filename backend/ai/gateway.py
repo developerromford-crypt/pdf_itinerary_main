@@ -4,6 +4,7 @@ import os
 import time
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
+from urllib.parse import urlparse
 
 os.environ.setdefault("LITELLM_LOCAL_MODEL_COST_MAP", "True")
 import litellm
@@ -22,7 +23,7 @@ from backend.ai.providers import (
     is_fallback_eligible_error,
     mask_api_key,
 )
-from backend.config import settings
+from backend.config import RUNNING_ON_VERCEL, settings
 
 AI_REQUEST_TIMEOUT_SECONDS = 150
 # Total time all attempts (models and providers) may use for one request. Vercel ends a request at
@@ -131,6 +132,12 @@ def get_provider_status_list(db: Session) -> List[Dict[str, Any]]:
     return result
 
 
+def _is_local_address(url: Optional[str]) -> bool:
+    """True for gateways on this computer or the office network (localhost, 127.x, 10.x, 192.168.x)."""
+    host = (urlparse(url).hostname or "").lower() if url else ""
+    return host in ("localhost", "0.0.0.0", "::1") or host.endswith(".localhost") or host.startswith(("127.", "10.", "192.168."))
+
+
 def _resolve_litellm_model(provider_name: str, model: str) -> str:
     if provider_name == "omniroute":
         # OmniRoute exposes an OpenAI-compatible /v1 endpoint; LiteLLM routes via openai/<model> with api_base
@@ -225,6 +232,10 @@ class AIGateway:
             api_key = decrypt_secret(cfg.encrypted_api_key) or _env_api_key(cfg.provider_name)
             if not api_key:
                 errors.append(f"{cfg.provider_name}: API key not configured")
+                continue
+            if RUNNING_ON_VERCEL and _is_local_address(cfg.api_base_url):
+                # e.g. OmniRoute on the office PC: a cloud server cannot reach it, so do not wait for it.
+                errors.append(f"{cfg.provider_name}: runs on a local computer ({cfg.api_base_url}), not reachable from the hosted app")
                 continue
 
             first_model = preferred_model if (idx == 0 and preferred_model) else cfg.default_model

@@ -61,8 +61,10 @@ def test_automatic_fallback_only_on_retryable_errors(db_session):
     # 1. Rate limit (429) on OpenAI's main model: retry with a backup OpenAI model first
     with patch("backend.ai.gateway.litellm.completion", side_effect=[Exception("429 Rate limit exceeded"), fake_ok]):
         res = gw.complete(messages=[{"role": "user", "content": "Hi"}], operation="test")
+        openai_cfg = db_session.query(AIProviderConfig).filter_by(provider_name="openai").first()
+        backup = next(m for m in openai_cfg.available_models if m != openai_cfg.default_model)
         assert res["provider"] == "openai"
-        assert res["model"] == "gpt-4o"
+        assert res["model"] == backup
         assert res["fallback_used"] is True
 
     # 2. Every OpenAI model tried (main + 2 backups) is overloaded: fall back to Anthropic

@@ -66,7 +66,7 @@ class Settings(BaseSettings):
     FALLBACK_AI_ORDER: str = "anthropic,gemini,omniroute"
 
     OPENAI_API_KEY: str = ""
-    OPENAI_DEFAULT_MODEL: str = "gpt-4o-mini"
+    OPENAI_DEFAULT_MODEL: str = "gpt-4.1-mini"
 
     ANTHROPIC_API_KEY: str = ""
     ANTHROPIC_DEFAULT_MODEL: str = "claude-3-5-sonnet-latest"

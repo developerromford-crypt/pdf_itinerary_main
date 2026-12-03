@@ -12,12 +12,80 @@ function chatBox() {
 function setChatBusy(busy) {
   CHAT.busy = busy;
   document.getElementById("chat-send-btn").disabled = busy;
+  document.getElementById("chat-generate-pdf-btn").disabled = busy;
   chatBox().classList.toggle("is-busy", busy);
 }
 
+const THINKING_STEPS = [
+  "Reading the enquiry",
+  "Planning the route and nights",
+  "Choosing sights for each day",
+  "Writing the day-by-day details",
+  "Adding stays, tips and suggestions",
+  "Almost ready",
+];
+let thinkingTimer = null;
+
+function avatarHtml() {
+  return `<div class="chat-avatar" aria-hidden="true">R</div>`;
+}
+
 function showThinking() {
-  chatBox().insertAdjacentHTML("beforeend", `<div class="chat-row assistant"><div class="chat-msg assistant chat-pending">Planning with AI... a full itinerary can take up to a minute.</div></div>`);
-  chatBox().scrollTop = chatBox().scrollHeight;
+  chatBox().insertAdjacentHTML("beforeend", `
+    <div class="chat-row assistant" id="chat-thinking">
+      ${avatarHtml()}
+      <div class="chat-bubble-wrap">
+        <div class="chat-msg assistant chat-pending">
+          <span class="typing-dots"><i></i><i></i><i></i></span>
+          <span class="thinking-text">${THINKING_STEPS[0]}...</span>
+        </div>
+      </div>
+    </div>`);
+  scrollChatToBottom(true);
+  let step = 0;
+  clearInterval(thinkingTimer);
+  thinkingTimer = setInterval(() => {
+    const el = document.querySelector("#chat-thinking .thinking-text");
+    if (!el) return clearInterval(thinkingTimer);
+    step = Math.min(step + 1, THINKING_STEPS.length - 1);
+    el.textContent = `${THINKING_STEPS[step]}...`;
+  }, 6000);
+}
+
+function hideThinking() {
+  clearInterval(thinkingTimer);
+  document.getElementById("chat-thinking")?.remove();
+}
+
+function scrollChatToBottom(force = false) {
+  const box = chatBox();
+  const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 140;
+  if (force || nearBottom) box.scrollTop = box.scrollHeight;
+}
+
+// Reveal a reply word by word, like ChatGPT, re-rendering the Markdown as it grows.
+function typeOutReply(row, text) {
+  const bubble = row.querySelector(".chat-msg.md");
+  if (!bubble) return Promise.resolve();
+  const tokens = String(text || "").match(/\S+\s*/g) || [];
+  if (tokens.length < 4) return Promise.resolve();
+  const perFrame = Math.max(2, Math.ceil(tokens.length / 120)); // whole reply in about 2 seconds
+  let shown = 0;
+  row.classList.add("typing");
+  return new Promise((resolve) => {
+    function frame() {
+      shown = Math.min(tokens.length, shown + perFrame);
+      bubble.innerHTML = renderMarkdown(tokens.slice(0, shown).join(""));
+      scrollChatToBottom();
+      if (shown < tokens.length) {
+        requestAnimationFrame(frame);
+      } else {
+        row.classList.remove("typing");
+        resolve();
+      }
+    }
+    requestAnimationFrame(frame);
+  });
 }
 
 async function loadChatThreads() {
@@ -39,7 +107,6 @@ async function loadChatThreads() {
     } else {
       CHAT.messages = [];
       chatBox().innerHTML = "<p class='chat-empty'>Click <b>New Enquiry Chat</b> or fill the intake form to start an itinerary with the AI.</p>";
-      document.getElementById("chat-proposal-bar").style.display = "none";
       document.getElementById("chat-linked-badge").textContent = "Standalone Enquiry";
       document.getElementById("chat-intake-card").style.display = "block";
     }
@@ -48,39 +115,55 @@ async function loadChatThreads() {
   }
 }
 
-const PROPOSAL_LABELS = {
-  pending: "Draft ready - not saved yet",
-  accepted: "Saved to itinerary",
-  rejected: "Rejected",
-  superseded: "Earlier draft",
-};
-
-// Small, safe Markdown renderer for AI replies: text is escaped first, then
-// "## headings", "- bullets", "1. numbered" lines and **bold** are formatted.
+// Small, safe Markdown renderer for AI replies. Text is escaped first, then formatted:
+// "#/##/### headings", "- bullets" (indented = nested), "1. numbered", "---" rules,
+// **bold**, *italic* and `code`.
 function renderMarkdown(text) {
-  const inline = (s) => escapeHtml(s).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
+  const inline = (s) => escapeHtml(s)
+    .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+    .replace(/(^|[^*])\*([^*\s][^*]*?)\*(?!\*)/g, "$1<em>$2</em>")
+    .replace(/`([^`]+)`/g, "<code>$1</code>");
   const out = [];
-  let list = null; // "ul" | "ol" | null
-  const closeList = () => { if (list) { out.push(`</${list}>`); list = null; } };
+  const stack = []; // open lists: {tag, indent}
+  const closeLists = (toIndent = -1) => {
+    while (stack.length && stack[stack.length - 1].indent > toIndent) out.push(`</li></${stack.pop().tag}>`);
+  };
   for (const raw of String(text || "").split(/\r?\n/)) {
     const line = raw.trim();
+    const indent = raw.match(/^\s*/)[0].replace(/\t/g, "  ").length;
     let m;
-    if (!line) { closeList(); continue; }
-    if ((m = line.match(/^#{1,6}\s+(.*)$/))) {
-      closeList();
-      out.push(`<h4>${inline(m[1].replace(/\*\*/g, ""))}</h4>`);
-    } else if ((m = line.match(/^[-*•]\s+(.*)$/))) {
-      if (list !== "ul") { closeList(); out.push("<ul>"); list = "ul"; }
-      out.push(`<li>${inline(m[1])}</li>`);
-    } else if ((m = line.match(/^\d+[.)]\s+(.*)$/))) {
-      if (list !== "ol") { closeList(); out.push("<ol>"); list = "ol"; }
-      out.push(`<li>${inline(m[1])}</li>`);
+    if (!line) continue;
+    if ((m = line.match(/^(#{1,6})\s+(.*)$/))) {
+      closeLists();
+      const level = m[1].length <= 2 ? "h4" : "h5";
+      out.push(`<${level}>${inline(m[2].replace(/\*\*/g, ""))}</${level}>`);
+    } else if (/^(-{3,}|\*{3,}|_{3,})$/.test(line)) {
+      closeLists();
+      out.push("<hr/>");
+    } else if ((m = line.match(/^([-*•]|\d+[.)])\s+(.*)$/))) {
+      const tag = /\d/.test(m[1]) ? "ol" : "ul";
+      const top = stack[stack.length - 1];
+      if (!top || indent > top.indent) {
+        out.push(`<${tag}><li>`);
+        stack.push({ tag, indent });
+      } else {
+        closeLists(indent);
+        const cur = stack[stack.length - 1];
+        if (cur && cur.tag === tag) {
+          out.push("</li><li>");
+        } else {
+          if (cur) out.push(`</li></${stack.pop().tag}>`);
+          out.push(`<${tag}><li>`);
+          stack.push({ tag, indent });
+        }
+      }
+      out.push(inline(m[2]));
     } else {
-      closeList();
+      closeLists();
       out.push(`<p>${inline(line)}</p>`);
     }
   }
-  closeList();
+  closeLists();
   return out.join("");
 }
 
@@ -96,17 +179,21 @@ function renderMessage(m, isLastAssistant) {
   }
   actions.push(`<button class="msg-action danger" data-action="delete" title="Delete message">${icon("trash", 14)}</button>`);
 
-  const label = PROPOSAL_LABELS[m.proposal_status] || m.proposal_status;
-  const status = m.proposal_status ? `<span class="msg-status ${m.proposal_status}">${escapeHtml(label)}</span>` : "";
-  const body = m.role === "assistant" ? `<div class="chat-msg assistant md">${renderMarkdown(m.content)}</div>` : `<div class="chat-msg ${m.role}">${escapeHtml(m.content)}</div>`;
+  const body = m.role === "assistant"
+    ? `<div class="chat-msg assistant md">${renderMarkdown(m.content)}</div>`
+    : `<div class="chat-msg ${m.role}">${escapeHtml(m.content)}</div>`;
   return `
     <div class="chat-row ${m.role}" data-id="${m.id}">
-      ${body}
-      <div class="chat-actions">${status}${actions.join("")}</div>
+      ${m.role === "assistant" ? avatarHtml() : ""}
+      <div class="chat-bubble-wrap">
+        ${body}
+        <div class="chat-actions">${actions.join("")}</div>
+      </div>
     </div>`;
 }
 
-async function loadThreadMessages(threadId) {
+// Loads and draws a chat. With animate=true the newest AI reply is typed out.
+async function loadThreadMessages(threadId, animate = false) {
   if (!threadId) return;
   const thread = await API.get(`/api/chat/threads/${threadId}`);
   window.APP_STATE.activeThreadId = thread.id;
@@ -118,11 +205,25 @@ async function loadThreadMessages(threadId) {
   const lastAssistant = [...thread.messages].reverse().find((m) => m.role === "assistant");
   chatBox().innerHTML = thread.messages.length
     ? thread.messages.map((m) => renderMessage(m, lastAssistant && m.id === lastAssistant.id)).join("")
-    : `<div class="chat-row assistant"><div class="chat-msg assistant">Fill the enquiry form above and click <b>Start Chat with These Details</b>, or type the customer's enquiry below.</div></div>`;
-  chatBox().scrollTop = chatBox().scrollHeight;
-
-  document.getElementById("chat-proposal-bar").style.display = thread.pending_proposal ? "block" : "none";
+    : `<div class="chat-row assistant">${avatarHtml()}<div class="chat-bubble-wrap"><div class="chat-msg assistant">Fill the enquiry form above and click <b>Start Chat with These Details</b>, or type the customer's enquiry below.</div></div></div>`;
   document.getElementById("chat-intake-card").style.display = thread.messages.length ? "none" : "block";
+
+  const lastIsReply = animate && lastAssistant && thread.messages[thread.messages.length - 1].id === lastAssistant.id;
+  if (lastIsReply) {
+    const row = chatBox().querySelector(`.chat-row[data-id="${lastAssistant.id}"]`);
+    // Start the reply at the top of the view, so long answers read from the beginning.
+    row.querySelector(".chat-msg").innerHTML = "";
+    chatBox().scrollTop = chatBox().scrollHeight;
+    await typeOutReply(row, lastAssistant.content);
+  } else {
+    chatBox().scrollTop = chatBox().scrollHeight;
+  }
+}
+
+function autoGrowInput() {
+  const input = document.getElementById("chat-input");
+  input.style.height = "auto";
+  input.style.height = `${Math.min(input.scrollHeight, 220)}px`;
 }
 
 async function sendChatMessage() {
@@ -132,22 +233,41 @@ async function sendChatMessage() {
 
   setChatBusy(true);
   input.value = "";
-  chatBox().insertAdjacentHTML("beforeend", `<div class="chat-row user"><div class="chat-msg user">${escapeHtml(msg)}</div></div>`);
+  autoGrowInput();
+  chatBox().querySelector(".chat-empty")?.remove();
+  chatBox().insertAdjacentHTML("beforeend", `<div class="chat-row user"><div class="chat-bubble-wrap"><div class="chat-msg user">${escapeHtml(msg)}</div></div></div>`);
   showThinking();
 
+  let replied = false;
   try {
     if (!window.APP_STATE.activeThreadId) {
       const thread = await API.post("/api/chat/threads", { title: "New Enquiry Chat" });
       window.APP_STATE.activeThreadId = thread.id;
     }
     await API.post(`/api/chat/threads/${window.APP_STATE.activeThreadId}/messages`, { message: msg });
+    replied = true;
   } catch (err) {
     input.value = msg; // keep the text so nothing is lost
+    autoGrowInput();
     showToast(err.message, true);
+  }
+  hideThinking();
+  try {
+    await refreshThreadList();
+    await loadThreadMessages(window.APP_STATE.activeThreadId, replied);
   } finally {
     setChatBusy(false);
-    await loadChatThreads(); // reloads from the server and removes the "Thinking..." bubble
   }
+}
+
+// Refreshes the chat dropdown without redrawing the messages.
+async function refreshThreadList() {
+  const data = await API.get("/api/chat/threads");
+  const select = document.getElementById("chat-thread-select");
+  select.innerHTML = data.threads.length
+    ? data.threads.map((t) => `<option value="${t.id}">${escapeHtml(t.title)}</option>`).join("")
+    : `<option value="">No chats yet</option>`;
+  if (window.APP_STATE.activeThreadId) select.value = window.APP_STATE.activeThreadId;
 }
 
 // --- Message actions ---------------------------------------------------------
@@ -192,20 +312,23 @@ async function saveEditedMessage(messageId, text) {
     row.querySelector(".chat-msg").textContent = value;
   }
   showThinking();
+  let replied = false;
   try {
     await API.put(`/api/chat/threads/${window.APP_STATE.activeThreadId}/messages/${messageId}`, { message: value });
-    showToast("Message updated.");
+    replied = true;
   } catch (err) {
     showToast(err.message, true);
+  }
+  hideThinking();
+  try {
+    await loadThreadMessages(window.APP_STATE.activeThreadId, replied);
   } finally {
     setChatBusy(false);
-    await loadThreadMessages(window.APP_STATE.activeThreadId);
   }
 }
 
 async function deleteMessage(message) {
-  const extra = message.proposal_status === "pending" ? "\n\nThis message holds the open itinerary proposal; it will be withdrawn." : "";
-  if (!confirm(`Delete this message?${extra}`)) return;
+  if (!confirm("Delete this message?")) return;
   try {
     await API.delete(`/api/chat/threads/${window.APP_STATE.activeThreadId}/messages/${message.id}`);
     showToast("Message deleted.");
@@ -220,13 +343,18 @@ async function regenerateReply() {
   const rows = chatBox().querySelectorAll(".chat-row.assistant");
   if (rows.length) rows[rows.length - 1].remove();
   showThinking();
+  let replied = false;
   try {
     await API.post(`/api/chat/threads/${window.APP_STATE.activeThreadId}/regenerate`);
+    replied = true;
   } catch (err) {
     showToast(err.message, true);
+  }
+  hideThinking();
+  try {
+    await loadThreadMessages(window.APP_STATE.activeThreadId, replied);
   } finally {
     setChatBusy(false);
-    await loadThreadMessages(window.APP_STATE.activeThreadId);
   }
 }
 
@@ -302,8 +430,8 @@ async function generateChatPdf() {
   }
 
   btn.disabled = true;
-  label.textContent = "Preparing PDF...";
-  linksBox.innerHTML = "";
+  label.textContent = "Creating PDF with photos...";
+  linksBox.innerHTML = `<span class="pdf-progress"><span class="typing-dots"><i></i><i></i><i></i></span>Building your itinerary PDF with destination photos. This can take up to a minute.</span>`;
   try {
     let thread = await API.get(`/api/chat/threads/${window.APP_STATE.activeThreadId}`);
     if (thread.pending_proposal) {
@@ -313,6 +441,7 @@ async function generateChatPdf() {
       await loadChatThreads();
     }
     if (!thread.itinerary_id) {
+      linksBox.innerHTML = "";
       showToast("Ask the chatbot for an itinerary first, then generate the PDF.", true);
       return;
     }
@@ -324,6 +453,7 @@ async function generateChatPdf() {
     `;
     showToast("PDF generated!");
   } catch (err) {
+    linksBox.innerHTML = "";
     showToast(err.message, true);
   } finally {
     btn.disabled = false;
@@ -407,25 +537,6 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
 
+  document.getElementById("chat-input").addEventListener("input", autoGrowInput);
   document.getElementById("chat-generate-pdf-btn").addEventListener("click", generateChatPdf);
-
-  document.getElementById("chat-accept-btn").addEventListener("click", async () => {
-    try {
-      const res = await API.post(`/api/chat/threads/${window.APP_STATE.activeThreadId}/accept-proposal`);
-      showToast("Proposal accepted and saved as new itinerary version!");
-      openItineraryInEditor(res.itinerary.id);
-    } catch (err) {
-      showToast(err.message, true);
-    }
-  });
-
-  document.getElementById("chat-reject-btn").addEventListener("click", async () => {
-    try {
-      await API.post(`/api/chat/threads/${window.APP_STATE.activeThreadId}/reject-proposal`);
-      showToast("Proposal rejected.");
-      await loadThreadMessages(window.APP_STATE.activeThreadId);
-    } catch (err) {
-      showToast(err.message, true);
-    }
-  });
 });
