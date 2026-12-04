@@ -74,9 +74,10 @@ def test_automatic_fallback_only_on_retryable_errors(db_session):
         assert res["provider"] == "anthropic"
         assert res["fallback_used"] is True
 
-    # 3. A provider with broken credentials hands over to the next provider
+    # 3. A provider with broken credentials hands over to the next provider at once
+    #    (its other models share the same account, so they are not tried)
     no_creds = Exception("AuthenticationError: No active credentials for provider: openai")
-    with patch("backend.ai.gateway.litellm.completion", side_effect=[no_creds, no_creds, no_creds, fake_ok]):
+    with patch("backend.ai.gateway.litellm.completion", side_effect=[no_creds, fake_ok]):
         res = gw.complete(messages=[{"role": "user", "content": "Hi"}], operation="test")
         assert res["provider"] == "anthropic"
 
@@ -86,7 +87,7 @@ def test_automatic_fallback_only_on_retryable_errors(db_session):
             gw.complete(messages=[{"role": "user", "content": "Hi"}], operation="test")
 
     logs = db_session.query(AIUsageLog).all()
-    assert len(logs) == 2 + 4 + 4 + 1
+    assert len(logs) == 2 + 4 + 2 + 1
 
 
 def test_no_database_transaction_is_held_while_waiting_for_the_ai(db_session):

@@ -98,6 +98,45 @@ def is_fallback_eligible_error(exc: Exception) -> bool:
     return any(kw in combined for kw in RETRYABLE_ERROR_KEYWORDS)
 
 
+# Problems with the whole account or key, not with one model: trying this provider's other models is pointless.
+ACCOUNT_ERROR_KEYWORDS: List[str] = [
+    "no credits", "insufficient_quota", "exceeded your current quota", "billing", "credit balance",
+    "invalid api key", "invalid_api_key", "incorrect api key", "api key not valid", "authentication",
+    "unauthorized", "401", "permission denied", "no active credentials", "account is not active",
+]
+
+# Plain-English reason per error, for staff (first match wins).
+_FRIENDLY_REASONS = [
+    (("no credits", "insufficient_quota", "exceeded your current quota", "credit balance", "billing"),
+     "the account has no credits left. Add credits on the provider's billing page"),
+    (("invalid api key", "invalid_api_key", "incorrect api key", "api key not valid", "authentication", "unauthorized", "401"),
+     "the API key was rejected. Check it in AI Settings"),
+    (("no active credentials",), "the gateway has no working account connected"),
+    (("not reachable from the hosted app",), "runs on the office computer, so the website cannot reach it"),
+    (("api key not configured",), "no API key saved"),
+    (("high demand", "overloaded", "503", "service unavailable", "temporarily unavailable"),
+     "busy right now (high demand). Try again in a few minutes"),
+    (("timeout", "timed out", "time budget"), "did not answer in time"),
+    (("429", "rate limit", "ratelimit", "too many requests"), "rate limit reached. Wait a minute and try again"),
+    (("notfounderror", "404", "model not found", "model_not_found", "does not exist"),
+     "the selected model is not available. Pick another model in AI Settings"),
+    (("connection error", "apiconnectionerror"), "could not be reached"),
+]
+
+
+def is_account_error(exc: Exception) -> bool:
+    text = f"{type(exc).__name__} {exc}".lower()
+    return any(kw in text for kw in ACCOUNT_ERROR_KEYWORDS)
+
+
+def friendly_reason(text: str) -> str:
+    low = (text or "").lower()
+    for words, reason in _FRIENDLY_REASONS:
+        if any(w in low for w in words):
+            return reason
+    return "failed: " + (text or "unknown error").strip()[:140]
+
+
 def mask_api_key(key: str | None) -> str:
     """Return a safe masked representation of an API key for UI display."""
     if not key:

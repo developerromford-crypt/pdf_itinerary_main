@@ -298,12 +298,18 @@ helpfully with bullets.
 
 def _offline_chat_reply(exc: Exception) -> Dict[str, Any]:
     """Honest answer when no AI provider could be reached: no made-up itinerary."""
+    friendly = getattr(exc, "friendly", "")
+    why = (
+        f"## Why\n{friendly}\n\n" if friendly
+        else f"Technical detail: {str(exc)[:300]}\n\n"
+    )
     return {
         "reply": (
-            "Sorry, the AI service could not be reached just now, so I could not prepare the itinerary.\n\n"
-            "Your message is saved. Please click **Regenerate** on this reply (or send your message again) in a moment. "
-            "If it keeps failing, check the API keys in **AI Settings**.\n\n"
-            f"Technical detail: {str(exc)[:300]}"
+            "Sorry, no AI service could answer just now, so I could not prepare the itinerary.\n\n"
+            f"{why}"
+            "## What to do\n"
+            "- Your message is saved: click **Regenerate** on this reply (or send it again) once the problem is fixed.\n"
+            "- API keys, credits and the default AI are managed in **AI Settings**."
         ),
         "proposed_itinerary": None,
         "ai_meta": {"provider": "none", "model": "none", "fallback_used": True, "error": str(exc)[:500]},

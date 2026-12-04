@@ -20,6 +20,8 @@ from backend.ai.providers import (
     AI_PROVIDERS,
     DEFAULT_PROVIDER,
     FALLBACK_ORDER,
+    friendly_reason,
+    is_account_error,
     is_fallback_eligible_error,
     mask_api_key,
 )
@@ -132,6 +134,18 @@ def get_provider_status_list(db: Session) -> List[Dict[str, Any]]:
     return result
 
 
+class AIUnavailableError(RuntimeError):
+    """No provider could answer. `friendly` lists a plain-English reason per provider for staff."""
+
+    def __init__(self, message: str, reasons: Dict[str, str]):
+        super().__init__(message)
+        self.reasons = reasons
+
+    @property
+    def friendly(self) -> str:
+        return "\n".join(f"- **{name}:** {reason}" for name, reason in self.reasons.items())
+
+
 def _is_local_address(url: Optional[str]) -> bool:
     """True for gateways on this computer or the office network (localhost, 127.x, 10.x, 192.168.x)."""
     host = (urlparse(url).hostname or "").lower() if url else ""
@@ -227,15 +241,17 @@ class AIGateway:
             raise RuntimeError("No AI providers are enabled in configuration.")
 
         errors: List[str] = []
+        reasons: Dict[str, str] = {}  # display name -> plain-English reason it did not answer
         started = time.perf_counter()
         for idx, cfg in enumerate(candidates):
             api_key = decrypt_secret(cfg.encrypted_api_key) or _env_api_key(cfg.provider_name)
             if not api_key:
                 errors.append(f"{cfg.provider_name}: API key not configured")
-                continue
+                continue  # not listed for staff: an unused provider is not a problem
             if RUNNING_ON_VERCEL and _is_local_address(cfg.api_base_url):
                 # e.g. OmniRoute on the office PC: a cloud server cannot reach it, so do not wait for it.
                 errors.append(f"{cfg.provider_name}: runs on a local computer ({cfg.api_base_url}), not reachable from the hosted app")
+                reasons[cfg.display_name] = friendly_reason("not reachable from the hosted app")
                 continue
 
             first_model = preferred_model if (idx == 0 and preferred_model) else cfg.default_model
@@ -247,7 +263,8 @@ class AIGateway:
                 remaining = AI_TOTAL_BUDGET_SECONDS - (time.perf_counter() - started)
                 if remaining < 15:
                     errors.append(f"time budget of {AI_TOTAL_BUDGET_SECONDS}s used up")
-                    raise RuntimeError("AI providers did not answer in time: " + " | ".join(errors))
+                    reasons.setdefault(cfg.display_name, friendly_reason("time budget"))
+                    raise AIUnavailableError("AI providers did not answer in time: " + " | ".join(errors), reasons)
                 litellm_model = _resolve_litellm_model(cfg.provider_name, model_to_use)
                 kwargs: Dict[str, Any] = {
                     "model": litellm_model,
@@ -314,15 +331,20 @@ class AIGateway:
                         fallback_used=(idx > 0 or model_idx > 0),
                     )
                     errors.append(f"{cfg.provider_name}/{model_to_use} ({err_type}): {exc}")
+                    reasons[cfg.display_name] = friendly_reason(f"{err_type} {exc}")
 
                     # Only fall back for rate limits, temporary outages, or availability problems
                     if not is_fallback_eligible_error(exc):
                         raise RuntimeError(
                             f"AI request failed on {cfg.provider_name} with non-retryable error: {exc}"
                         ) from exc
+                    if is_account_error(exc):
+                        break  # no credits or a rejected key affect every model: go to the next provider
                     # eligible error: try the next model of this provider, then the next provider
 
-        raise RuntimeError("All configured AI providers failed or lacked API keys: " + " | ".join(errors))
+        if not reasons:
+            reasons["AI providers"] = "no API key saved. Add one in AI Settings"
+        raise AIUnavailableError("All configured AI providers failed or lacked API keys: " + " | ".join(errors), reasons)
 
     def test_provider_connection(self, provider_name: str) -> Dict[str, Any]:
         """Run a lightweight health check against a single provider without fallback."""
@@ -396,5 +418,5 @@ class AIGateway:
                 "provider_name": cfg.provider_name,
                 "ok": False,
                 "status": "error",
-                "message": str(exc),
+                "message": f"{cfg.display_name}: {friendly_reason(f'{type(exc).__name__} {exc}')}. (Details: {str(exc)[:200]})",
             }
