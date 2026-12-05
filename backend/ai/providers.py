@@ -18,11 +18,12 @@ AI_PROVIDERS: Dict[str, dict] = {
     },
     "anthropic": {
         "display_name": "Anthropic Claude",
-        "default_model": "claude-3-5-sonnet-latest",
+        # Current Claude models (the Claude 3.x models were retired)
+        "default_model": "claude-sonnet-5-5",
         "available_models": [
-            "claude-3-5-sonnet-latest",
-            "claude-3-5-haiku-latest",
-            "claude-3-7-sonnet-latest",
+            "claude-sonnet-5-5",
+            "claude-haiku-5-5",
+            "claude-opus-5-5",
         ],
         "api_base_url": None,
         "litellm_prefix": "anthropic/",

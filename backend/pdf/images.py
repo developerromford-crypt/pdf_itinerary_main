@@ -33,6 +33,7 @@ FILES_DIR = CACHE_DIR / "files"
 INDEX_FILE = CACHE_DIR / "query_index.json"
 COMMONS_API = "https://commons.wikimedia.org/w/api.php"
 WIKIPEDIA_API = "https://en.wikipedia.org/w/api.php"
+MIN_SATURATION = 20  # 0-255; black-and-white ~0, grey stone close-ups ~13, colour travel photos 45+
 PARALLEL_LOOKUPS = 3  # small, so the image servers do not throttle us
 # Generic client identification only; no customer or staff details are sent.
 USER_AGENT = "RomfordHolidaysItineraryPDF/1.0 (itinerary photo lookup)"
@@ -44,8 +45,14 @@ RETRIES_ON_429 = 3
 PAUSE_BETWEEN_DOWNLOADS = 0  # spacing is handled per host by _wait_turn
 API_GAP = 0.25  # seconds between API calls (all threads together)
 DOWNLOAD_GAP = 0.6  # seconds between image downloads (all threads together)
-# Maps, flags, logos and photo collages make poor holiday pictures.
-_UNWANTED_FILE = re.compile(r"\b(map|locator|flag|coat of arms|logo|montage|collage|composite|diagram|plan|seal)\b", re.IGNORECASE)
+# Maps, flags, logos, photo collages and wildlife close-ups (e.g. a snake "in the Rhone valley")
+# make poor holiday pictures.
+_UNWANTED_FILE = re.compile(
+    r"\b(map|locator|flag|coat of arms|logo|montage|collage|composite|diagram|plan|seal"
+    r"|snake|vipera|viper|lizard|podarcis|insect|beetle|spider|moth|butterfly|caterpillar|frog|toad|wasp|bee"
+    r"|specimen|herbarium|fungus|mushroom|larva)\b",
+    re.IGNORECASE,
+)
 
 _ALLOWED_LICENCE = re.compile(r"^(CC BY(-SA)?(\s\d\.\d)?|CC0|Public domain|PD)\b", re.IGNORECASE)
 
@@ -221,9 +228,8 @@ def _resolve_query(query: str, want: int, subject: Sequence[str], place: Sequenc
             continue
         title = page.get("title", "").replace("File:", "").rsplit(".", 1)[0].replace("_", " ")
         file_path = _download(info["thumburl"], page["title"])
-        time.sleep(PAUSE_BETWEEN_DOWNLOADS)  # be gentle with the image servers
-        if not file_path:
-            continue
+        if not file_path or not is_colour_photo(file_path):
+            continue  # old black-and-white pictures look dull in a holiday brochure
         usable.append(asdict(Photo(
             path=str(file_path),
             title=title[:70],
@@ -236,7 +242,20 @@ def _resolve_query(query: str, want: int, subject: Sequence[str], place: Sequenc
     return usable
 
 
-def _wikipedia_lead_photo(query: str, place: Sequence[str]) -> List[dict]:
+def is_colour_photo(path: Path) -> bool:
+    """False for black-and-white or sepia pictures (low average colour saturation)."""
+    try:
+        from PIL import Image
+
+        with Image.open(path) as img:
+            small = img.convert("RGB").resize((64, 64)).convert("HSV")
+            saturation = [px[1] for px in small.getdata()]
+        return sum(saturation) / len(saturation) >= MIN_SATURATION
+    except Exception:
+        return True  # if the check itself fails, keep the photo
+
+
+def _wikipedia_lead_photo(query: str, place: Sequence[str], subject: Sequence[str] = ()) -> List[dict]:
     """
     Fallback: the main photo of the best-matching English Wikipedia article (e.g. the article for
     "Seville" or "Alhambra"). These are hand-picked, high-quality pictures of the place itself.
@@ -256,8 +275,9 @@ def _wikipedia_lead_photo(query: str, place: Sequence[str]) -> List[dict]:
         name = page.get("pageimage")
         if not name or _UNWANTED_FILE.search(name.replace("_", " ")):
             continue
-        if (place and not mentions(place, f"{page.get('title', '')} {name}") and not mentions(place, query)):
-            continue
+        about = f"{page.get('title', '')} {name.replace('_', ' ')}"
+        if (subject or place) and not mentions(list(subject) + list(place), about):
+            continue  # e.g. a snake article found for "Rhone valley vineyards": not a picture of the place
         for info_page in _file_info([f"File:{name}"], api=WIKIPEDIA_API):
             info = (info_page.get("imageinfo") or [{}])[0]
             if info.get("mime", "") not in ("image/jpeg", "image/png"):
@@ -269,7 +289,7 @@ def _wikipedia_lead_photo(query: str, place: Sequence[str]) -> List[dict]:
             if not _is_allowed_licence(licence):
                 continue
             file_path = _download(info["thumburl"], info_page.get("title") or name)
-            if file_path:
+            if file_path and is_colour_photo(file_path):
                 title = (page.get("title") or name.rsplit(".", 1)[0]).replace("_", " ")
                 return [asdict(Photo(
                     path=str(file_path),
@@ -288,7 +308,7 @@ def _lookup(query: str, want: int, subject: Sequence[str], place: Sequence[str])
     """
     found: List[dict] = []
     try:
-        found = _wikipedia_lead_photo(query, place)
+        found = _wikipedia_lead_photo(query, place, subject)
     except Exception as exc:  # fall through to Commons search
         logger.info("Wikipedia photo lookup failed for %r: %s", query, exc)
     if len(found) < want:
@@ -300,7 +320,7 @@ def _lookup(query: str, want: int, subject: Sequence[str], place: Sequence[str])
 
 def _cache_key(query: str, subject: Sequence[str], place: Sequence[str], want: int) -> str:
     return "|".join([
-        "v2",  # v2: Wikipedia lead photo first; earlier cached picks are looked up again
+        "v4",  # v4: stricter match and colour check; earlier cached picks are looked up again
         query.strip().lower(),
         ",".join(sorted(normalize(t) for t in subject)),
         ",".join(sorted(normalize(t) for t in place)),

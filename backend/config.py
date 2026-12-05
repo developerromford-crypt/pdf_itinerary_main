@@ -69,7 +69,7 @@ class Settings(BaseSettings):
     OPENAI_DEFAULT_MODEL: str = "gpt-4.1-mini"
 
     ANTHROPIC_API_KEY: str = ""
-    ANTHROPIC_DEFAULT_MODEL: str = "claude-3-5-sonnet-latest"
+    ANTHROPIC_DEFAULT_MODEL: str = "claude-sonnet-5-5"
 
     GEMINI_API_KEY: str = ""
     GEMINI_DEFAULT_MODEL: str = "gemini/gemini-3.5-flash"

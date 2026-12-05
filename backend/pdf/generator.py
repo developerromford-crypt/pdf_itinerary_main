@@ -320,6 +320,9 @@ class RouteStrip(Flowable):
             c.drawCentredString(x, y + 4 * mm, stop.upper()[:20])
 
 
+BODY_FRAME_HEIGHT = A4[1] - 50 * mm  # matches the interior body frame in generate_itinerary_pdf
+
+
 class FitOrSkip(Flowable):
     """Draw the wrapped flowable only if it fits in the space left on the page; never start a page with it."""
 
@@ -330,7 +333,8 @@ class FitOrSkip(Flowable):
 
     def wrap(self, avail_width, avail_height):
         w, h = self.inner.wrap(avail_width, avail_height)
-        self._skip = h > avail_height
+        at_top_of_page = avail_height >= BODY_FRAME_HEIGHT - 1
+        self._skip = h > avail_height or at_top_of_page
         self.width, self.height = (0, 0) if self._skip else (w, h)
         return self.width, self.height
 
@@ -1018,21 +1022,19 @@ def _advice_sections(ctx: Dict[str, Any], st: Dict[str, ParagraphStyle]) -> List
     out: List[Flowable] = []
     good = ctx.get("good_to_know") or []
     if good:
-        out.append(Paragraph("GOOD TO KNOW BEFORE YOU GO", head))
         tbl = _two_column_bullets(good, content_w, st)
         if tbl:
-            out.append(tbl)
+            out.append(KeepTogether([Paragraph("GOOD TO KNOW BEFORE YOU GO", head), tbl]))
     ideas = ctx.get("suggestions") or []
     if ideas:
-        out.append(Paragraph("OUR SUGGESTIONS FOR YOUR TRIP", head))
         box = Table([[_bullets(ideas, st, "+")]], colWidths=[content_w])
         box.setStyle(TableStyle([
             ("BACKGROUND", (0, 0), (-1, -1), SOFT), ("LINEBEFORE", (0, 0), (0, -1), 2.5, NAVY),
             ("LEFTPADDING", (0, 0), (-1, -1), 12), ("RIGHTPADDING", (0, 0), (-1, -1), 12),
             ("TOPPADDING", (0, 0), (-1, -1), 8), ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
         ]))
-        out.append(box)
-        out.append(Paragraph("Optional extras are quoted separately on request.", st["small"]))
+        out.append(KeepTogether([Paragraph("OUR SUGGESTIONS FOR YOUR TRIP", head), box,
+                                 Paragraph("Optional extras are quoted separately on request.", st["small"])]))
     return out
 
 
@@ -1108,7 +1110,7 @@ def _build_europe_story(ctx: Dict[str, Any], st: Dict[str, ParagraphStyle]) -> L
         title = (day.get("title") or f"Day {day_no}").upper()
         day_photos = ctx["day_photos"].get(day_no, [])
         hero_path = day_photos[0][0] if day_photos else None
-        story.append(PhotoBanner(hero_path, content_w, 62 * mm, tag=f"DAY {day_no:02d}", title=title, radius=1.5 * mm))
+        story.append(PhotoBanner(hero_path, content_w, 56 * mm, tag=f"DAY {day_no:02d}", title=title, radius=1.5 * mm))
         story.append(Spacer(1, 8))
 
         city = day.get("destination_city")
@@ -1118,16 +1120,21 @@ def _build_europe_story(ctx: Dict[str, Any], st: Dict[str, ParagraphStyle]) -> L
             story.append(Spacer(1, 6))
 
         route, drive = _day_route_and_drive(day)
+        overnight = day.get("destination_city") or "-"
+        meals = day.get("meals") or "Own arrangements"
         info = Table(
             [
                 [Paragraph("ROUTE", st["label_white"]), Paragraph("DRIVING TIME", st["label_white"])],
                 [Paragraph(_e(route), st["value_white"]), Paragraph(_e(drive), st["value_white"])],
+                [Paragraph("OVERNIGHT", st["label_white"]), Paragraph("MEALS", st["label_white"])],
+                [Paragraph(_e(overnight), st["value_white"]), Paragraph(_e(meals), st["value_white"])],
             ],
             colWidths=[content_w * 0.68, content_w * 0.32],
         )
         info.setStyle(TableStyle([
             ("BACKGROUND", (0, 0), (-1, -1), NAVY),
             ("LEFTPADDING", (0, 0), (-1, -1), 12), ("TOPPADDING", (0, 0), (-1, 0), 8),
+            ("TOPPADDING", (0, 2), (-1, 2), 7), ("LINEABOVE", (0, 2), (-1, 2), 0.4, colors.HexColor("#3A4577")),
             ("BOTTOMPADDING", (0, -1), (-1, -1), 9),
         ]))
         story.append(info)
@@ -1138,24 +1145,11 @@ def _build_europe_story(ctx: Dict[str, Any], st: Dict[str, ParagraphStyle]) -> L
         story.extend(_day_details(day, ctx, st))
 
         story.append(Paragraph(f"YOUR DAY {day_no} ACTIVITIES", st["section"]))
-        story.extend(_activity_flowables(day.get("activities") or [], st, day_no))
+        acts = _activity_flowables(day.get("activities") or [], st, day_no)
         if day.get("tip"):
-            story.append(Spacer(1, 6))
-            story.append(_tip_box(day["tip"], content_w, st))
-
-        overnight = day.get("destination_city") or ""
-        meals = day.get("meals") or "Own arrangements"
-        stay = Table(
-            [[Paragraph("OVERNIGHT", st["label"]), Paragraph(_e(overnight or "-"), st["value"])],
-             [Paragraph("MEALS", st["label"]), Paragraph(_e(meals), st["value"])]],
-            colWidths=[30 * mm, content_w - 30 * mm],
-        )
-        stay.setStyle(TableStyle([
-            ("BACKGROUND", (0, 0), (-1, -1), SOFT),
-            ("LEFTPADDING", (0, 0), (-1, -1), 12), ("TOPPADDING", (0, 0), (-1, -1), 5), ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
-        ]))
-        story.append(Spacer(1, 10))
-        story.append(stay)
+            # The tip moves with the last activity, so it never sits alone on a page.
+            acts[-1:] = [KeepTogether(acts[-1:] + [Spacer(1, 6), _tip_box(day["tip"], content_w, st)])]
+        story.extend(acts)
 
         extra = day_photos[1:3]
         pair = _photo_pair(extra, content_w, st)
@@ -1301,16 +1295,6 @@ def _build_thailand_story(ctx: Dict[str, Any], st: Dict[str, ParagraphStyle]) ->
             ("BOTTOMPADDING", (0, -1), (-1, -1), 9), ("LINEBEFORE", (1, 0), (2, -1), 0.6, LINE),
         ]))
         story.append(info)
-        if day.get("summary"):
-            story.append(Spacer(1, 10))
-            story.append(Paragraph(_e(day["summary"]), st["body"]))
-        story.extend(_day_details(day, ctx, st))
-        story.append(Paragraph(f"YOUR DAY {day_no} ACTIVITIES", st["section"]))
-        story.extend(_activity_flowables(day.get("activities") or [], st, day_no))
-        if day.get("tip"):
-            story.append(Spacer(1, 6))
-            story.append(_tip_box(day["tip"], content_w, st))
-
         overnight = day.get("destination_city") or ""
         meals = day.get("meals") or "Own arrangements"
         bits = []
@@ -1319,11 +1303,21 @@ def _build_thailand_story(ctx: Dict[str, Any], st: Dict[str, ParagraphStyle]) ->
         bits.append(f"<b>MEALS</b>&nbsp;&nbsp;{_e(meals)}")
         strip = Table([[Paragraph("&nbsp;&nbsp;&nbsp;&nbsp;|&nbsp;&nbsp;&nbsp;&nbsp;".join(bits), st["cell"])]], colWidths=[content_w])
         strip.setStyle(TableStyle([
-            ("BACKGROUND", (0, 0), (-1, -1), SOFT), ("LINEABOVE", (0, 0), (-1, 0), 1.2, ORANGE),
-            ("TOPPADDING", (0, 0), (-1, -1), 8), ("BOTTOMPADDING", (0, 0), (-1, -1), 8), ("LEFTPADDING", (0, 0), (-1, -1), 10),
+            ("BACKGROUND", (0, 0), (-1, -1), SOFT), ("LINEBELOW", (0, 0), (-1, 0), 1.2, ORANGE),
+            ("TOPPADDING", (0, 0), (-1, -1), 6), ("BOTTOMPADDING", (0, 0), (-1, -1), 6), ("LEFTPADDING", (0, 0), (-1, -1), 10),
         ]))
-        story.append(Spacer(1, 12))
         story.append(strip)
+        if day.get("summary"):
+            story.append(Spacer(1, 10))
+            story.append(Paragraph(_e(day["summary"]), st["body"]))
+        story.extend(_day_details(day, ctx, st))
+        story.append(Paragraph(f"YOUR DAY {day_no} ACTIVITIES", st["section"]))
+        acts = _activity_flowables(day.get("activities") or [], st, day_no)
+        if day.get("tip"):
+            # The tip moves with the last activity, so it never sits alone on a page.
+            acts[-1:] = [KeepTogether(acts[-1:] + [Spacer(1, 6), _tip_box(day["tip"], content_w, st)])]
+        story.extend(acts)
+
         pair = _photo_pair(day_photos[1:3], content_w, st)
         if pair:
             # Only when it fits on the day's page: a photo alone on an extra page looks unfinished.
@@ -1471,7 +1465,7 @@ def generate_itinerary_pdf(
         title=title, author="Romford Holidays", subject=f"{country} itinerary",
     )
     cover_frame = Frame(0, 0, W, H, leftPadding=0, rightPadding=0, topPadding=0, bottomPadding=0, id="cover")
-    body_frame = Frame(18 * mm, 20 * mm, content_w, H - 50 * mm, leftPadding=0, rightPadding=0, topPadding=0, bottomPadding=0, id="body")
+    body_frame = Frame(18 * mm, 20 * mm, content_w, BODY_FRAME_HEIGHT, leftPadding=0, rightPadding=0, topPadding=0, bottomPadding=0, id="body")
     doc.addPageTemplates([
         PageTemplate(id="Cover", frames=[cover_frame], onPage=partial(cover_fn, data=cover_data)),
         PageTemplate(id="Interior", frames=[body_frame], onPage=partial(_draw_interior, data={
