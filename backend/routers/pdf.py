@@ -36,7 +36,7 @@ def generate_pdf(itinerary_id: int, payload: PDFGenerateRequest, db: Session = D
     if not active:
         raise HTTPException(status_code=400, detail="No version available for this itinerary")
 
-    mapping = resolve_destination_mapping(db, itinerary.destination_country)
+    mapping = resolve_destination_mapping(db, itinerary.destination_country, itinerary.destination_cities)
     template_used = payload.template_override or mapping["pdf_template"]
     filename = build_itinerary_filename(
         destination_country=itinerary.destination_country,

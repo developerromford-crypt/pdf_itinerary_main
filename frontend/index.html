@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Romford Holidays – AI Itinerary Creation System</title>
   <link rel="icon" type="image/svg+xml" href="/static/img/romford-icon.svg" />
-  <link rel="stylesheet" href="/static/css/styles.css?v=2026120301" />
+  <link rel="stylesheet" href="/static/css/styles.css?v=2026120501" />
 </head>
 <body>
   <div class="app-shell">
@@ -162,6 +162,7 @@
       <!-- LIBRARY -->
       <section id="view-library" class="view-section">
         <h2>Central Itinerary Library</h2>
+        <p class="lib-intro">Itineraries are filed into region folders automatically when they are saved: a Swiss trip goes to Europe, a Bangkok trip to Far East.</p>
         <div class="card">
           <div class="grid-3">
             <div><label>Search Keyword</label><input id="lib-q" placeholder="Title, country, city..." /></div>
@@ -173,7 +174,10 @@
             </div>
           </div>
         </div>
-        <div class="card" id="lib-results">Loading...</div>
+        <div class="card">
+          <div id="lib-crumb" class="lib-crumb"></div>
+          <div id="lib-results">Loading...</div>
+        </div>
       </section>
 
       <!-- AI SETTINGS -->
@@ -194,12 +198,12 @@
 
   <div id="toast" class="toast"></div>
 
-  <script src="/static/js/icons.js?v=2026120301"></script>
-  <script src="/static/js/api.js?v=2026120301"></script>
-  <script src="/static/js/chatbot.js?v=2026120301"></script>
-  <script src="/static/js/editor.js?v=2026120301"></script>
-  <script src="/static/js/library.js?v=2026120301"></script>
-  <script src="/static/js/settings.js?v=2026120301"></script>
-  <script src="/static/js/app.js?v=2026120301"></script>
+  <script src="/static/js/icons.js?v=2026120501"></script>
+  <script src="/static/js/api.js?v=2026120501"></script>
+  <script src="/static/js/chatbot.js?v=2026120501"></script>
+  <script src="/static/js/editor.js?v=2026120501"></script>
+  <script src="/static/js/library.js?v=2026120501"></script>
+  <script src="/static/js/settings.js?v=2026120501"></script>
+  <script src="/static/js/app.js?v=2026120501"></script>
 </body>
 </html>

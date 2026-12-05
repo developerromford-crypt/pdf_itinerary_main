@@ -12,6 +12,7 @@ from backend.services.itinerary_service import (
     delete_itinerary,
     find_similar_itineraries,
     get_itinerary_by_id,
+    list_region_folders,
     search_itineraries,
     serialize_itinerary,
 )
@@ -41,6 +42,12 @@ def list_and_search_itineraries(
         region=region,
     )
     return {"items": items, "count": len(items)}
+
+
+@router.get("/folders")
+def get_library_folders(db: Session = Depends(get_db)):
+    """Region folders for the library (Africa, Asia, Central Asia, Europe, Far East, Other)."""
+    return {"folders": list_region_folders(db)}
 
 
 @router.get("/similar")

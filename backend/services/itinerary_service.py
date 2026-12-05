@@ -1,8 +1,8 @@
 from typing import Any, Dict, List, Optional
-from sqlalchemy import or_
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session, joinedload
 
-from backend.services.destinations import resolve_destination_mapping
+from backend.services.destinations import REGION_FOLDERS, resolve_destination_mapping
 from backend.models import (
     Accommodation,
     AuditLog,
@@ -305,7 +305,9 @@ def create_itinerary_with_initial_version(
     db.add(enquiry)
 
     dest_country = itinerary_data.get("destination_country") or generated_payload.get("destination_country") or "Other"
-    mapping = resolve_destination_mapping(db, dest_country)
+    mapping = resolve_destination_mapping(
+        db, dest_country, itinerary_data.get("destination_cities") or generated_payload.get("destination_cities")
+    )
 
     num_days = int(itinerary_data.get("num_days") or len(generated_payload.get("days", [])) or 1)
     num_nights = int(itinerary_data.get("num_nights") if itinerary_data.get("num_nights") is not None else max(0, num_days - 1))
@@ -392,10 +394,12 @@ def create_new_version(
         itinerary.title = update_data["title"]
     if update_data.get("destination_country"):
         itinerary.destination_country = update_data["destination_country"]
-        mapping = resolve_destination_mapping(db, itinerary.destination_country)
-        itinerary.region = mapping["region_name"]
     if update_data.get("destination_cities") is not None:
         itinerary.destination_cities = update_data["destination_cities"]
+    if update_data.get("destination_country") or update_data.get("destination_cities") is not None:
+        # Re-file the itinerary in the right library folder
+        mapping = resolve_destination_mapping(db, itinerary.destination_country, itinerary.destination_cities)
+        itinerary.region = mapping["region_name"]
     if update_data.get("arrival_date") is not None:
         itinerary.arrival_date = update_data["arrival_date"]
     if update_data.get("departure_date") is not None:
@@ -591,6 +595,35 @@ def search_itineraries(
         }
         for r in rows
     ]
+
+
+def list_region_folders(db: Session) -> List[Dict[str, Any]]:
+    """The library's region folders with how many itineraries each holds and when it last changed.
+    Itineraries still in OTHER are checked again first, so ones saved before a country was known get filed."""
+    unfiled = db.query(Itinerary).filter(or_(Itinerary.region == "OTHER", Itinerary.region.is_(None))).all()
+    moved = False
+    for it in unfiled:
+        region = resolve_destination_mapping(db, it.destination_country, it.destination_cities)["region_name"]
+        if region != "OTHER":
+            it.region = region
+            moved = True
+    if moved:
+        db.commit()
+
+    rows = (
+        db.query(Itinerary.region, func.count(Itinerary.id), func.max(Itinerary.updated_at))
+        .group_by(Itinerary.region)
+        .all()
+    )
+    stats = {(region or "OTHER").upper(): (count, last) for region, count, last in rows}
+    folders = []
+    for name in REGION_FOLDERS:
+        count, last = stats.pop(name, (0, None))
+        folders.append({"region": name, "count": count, "updated_at": last.isoformat() if last else None})
+    # Any region an admin added that is not one of the standard folders
+    for name, (count, last) in sorted(stats.items()):
+        folders.append({"region": name, "count": count, "updated_at": last.isoformat() if last else None})
+    return folders
 
 
 def find_similar_itineraries(
