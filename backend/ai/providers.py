@@ -96,7 +96,9 @@ def is_fallback_eligible_error(exc: Exception) -> bool:
     msg = str(exc).lower()
     exc_name = type(exc).__name__.lower()
     combined = f"{exc_name} {msg}"
-    return any(kw in combined for kw in RETRYABLE_ERROR_KEYWORDS)
+    # Account problems (no credits, bad key) arrive as 400 Bad Request from some providers (e.g. Anthropic's
+    # "credit balance is too low"); another provider can still answer, so they are never a reason to stop.
+    return any(kw in combined for kw in RETRYABLE_ERROR_KEYWORDS) or is_account_error(exc)
 
 
 # Problems with the whole account or key, not with one model: trying this provider's other models is pointless.

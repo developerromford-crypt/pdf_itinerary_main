@@ -81,13 +81,20 @@ def test_automatic_fallback_only_on_retryable_errors(db_session):
         res = gw.complete(messages=[{"role": "user", "content": "Hi"}], operation="test")
         assert res["provider"] == "anthropic"
 
+    # 3b. "Credit balance too low" comes as a 400 Bad Request from Anthropic: still hand over to the next provider
+    no_credit = Exception('litellm.BadRequestError: AnthropicException - {"error":{"type":"invalid_request_error",'
+                          '"message":"Your credit balance is too low to access the Anthropic API."}}')
+    with patch("backend.ai.gateway.litellm.completion", side_effect=[no_credit, fake_ok]):
+        res = gw.complete(messages=[{"role": "user", "content": "Hi"}], operation="test")
+        assert res["provider"] == "anthropic"
+
     # 4. Non-retryable error (400 Bad Request) should NOT fall back
     with patch("backend.ai.gateway.litellm.completion", side_effect=ValueError("400 Invalid parameter")):
         with pytest.raises(RuntimeError, match="non-retryable"):
             gw.complete(messages=[{"role": "user", "content": "Hi"}], operation="test")
 
     logs = db_session.query(AIUsageLog).all()
-    assert len(logs) == 2 + 4 + 2 + 1
+    assert len(logs) == 2 + 4 + 2 + 2 + 1
 
 
 def test_no_database_transaction_is_held_while_waiting_for_the_ai(db_session):
