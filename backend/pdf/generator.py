@@ -1220,21 +1220,33 @@ def _day_page(day, br, ctx, st) -> List[Flowable]:
 
 
 def _glance_page(br, st) -> List[Flowable]:
-    out: List[Flowable] = [Spacer(1, 6 * mm), Paragraph("YOUR JOURNEY AT A GLANCE", st["page_title"]),
-                           Paragraph(_e(br["glance_sub"]), st["sub_bold"]), Spacer(1, 9 * mm)]
-    for d in br["days"]:
-        row = _tbl([[Paragraph(f"DAY {d['number']}", st["glance_day"]), Paragraph(_e(d["route"] or d["title"].title()), st["glance_text"]),
-                     Paragraph(_e(d["glance_overnight"]), st["glance_text"])]],
-                   [23.6 * mm, CONTENT_W * 0.75 - 23.6 * mm, CONTENT_W * 0.25], [
-            ("BACKGROUND", (0, 0), (-1, -1), ROW_GREY), ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-            ("LEFTPADDING", (0, 0), (-1, -1), 4 * mm), ("TOPPADDING", (0, 0), (-1, -1), 4.6 * mm),
-            ("BOTTOMPADDING", (0, 0), (-1, -1), 4.6 * mm)])
-        out += [row, Spacer(1, 3 * mm)]
-    for note in br["glance_notes"]:
-        out.append(KeepTogether([Spacer(1, 10 * mm), Paragraph(_e(note["heading"]), st["red_head"]), Spacer(1, 3.5 * mm),
-                                 Paragraph(_e(note["text"]), st["body"])]))
-    out += [Spacer(1, 10 * mm), Paragraph(_e(br["glance_footnote"]), st["note"])]
-    return out
+    """One page, like the reference: day rows, up to four notes, footnote. Tightens, then drops notes, to fit."""
+    def build(pad, gap, notes, flat=False):
+        out: List[Flowable] = [Spacer(1, 6 * mm), Paragraph("YOUR JOURNEY AT A GLANCE", st["page_title"]),
+                               Paragraph(_e(br["glance_sub"]), st["sub_bold"]), Spacer(1, 9 * mm)]
+        for d in br["days"]:
+            row = _tbl([[Paragraph(f"DAY {d['number']}", st["glance_day"]), Paragraph(_e(d["route"] or d["title"].title()), st["glance_text"]),
+                         Paragraph(_e(d["glance_overnight"]), st["glance_text"])]],
+                       [23.6 * mm, CONTENT_W * 0.75 - 23.6 * mm, CONTENT_W * 0.25], [
+                ("BACKGROUND", (0, 0), (-1, -1), ROW_GREY), ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                ("LEFTPADDING", (0, 0), (-1, -1), 4 * mm), ("TOPPADDING", (0, 0), (-1, -1), pad),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), pad)])
+            out += [row, Spacer(1, 3 * mm if pad > 3 * mm else 1.6 * mm)]
+        for note in notes:
+            block = [Spacer(1, gap), Paragraph(_e(note["heading"]), st["red_head"]), Spacer(1, 3.5 * mm),
+                     Paragraph(_e(note["text"]), st["body"])]
+            out += block if flat else [KeepTogether(block)]
+        out += [Spacer(1, gap), Paragraph(_e(br["glance_footnote"]), st["note"])]
+        return out
+
+    notes = list(br["glance_notes"][:4])
+    while True:
+        for pad, gap in ((4.6 * mm, 10 * mm), (3 * mm, 7 * mm), (2 * mm, 5 * mm)):
+            if _height(build(pad, gap, notes, flat=True)) <= BODY_H - 2 * mm:
+                return build(pad, gap, notes)
+        if not notes:
+            return build(pad, gap, notes)
+        notes.pop()
 
 
 def _photo_spots_page(br, ctx, st) -> List[Flowable]:

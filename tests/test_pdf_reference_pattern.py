@@ -98,3 +98,19 @@ def test_editor_changes_reset_stale_brochure_bullets():
     day = changed["days"][0]
     assert "activity_points" not in day and "distance" not in day and "driving_time" not in day
     assert day["travel_note"] == "Park outside."
+
+
+def test_glance_page_never_spills_onto_an_extra_page():
+    trip = copy.deepcopy(ADRIATIC)
+    long_text = "Switzerland belongs to the Schengen zone; standard European entry regulations apply. " * 6
+    trip["active_version"]["brochure"]["glance_notes"] = [
+        {"heading": h, "text": long_text} for h in ("Hotels & meals", "Your self-drive journey", "Optional experiences", "Good to know")]
+    path = g.generate_itinerary_pdf(trip, "test_glance_fit.pdf", "europe", online_photos=False)
+    try:
+        pages = _pages(path)
+        assert len(pages) == 10
+        glance = pages[7]
+        assert "YOUR JOURNEY AT A GLANCE" in glance and "HOTELS & MEALS" in glance and "Driving figures" in glance
+        assert "BEST LOCATIONS FOR PHOTOGRAPHY" in pages[8]
+    finally:
+        path.unlink(missing_ok=True)
