@@ -44,8 +44,8 @@ def test_both_layouts_render_offline():
                                   "test_style_th.pdf", "thailand_malaysia", online_photos=False)
     try:
         for path in (eu, th):
-            # cover + overview + 2 day pages + package page
-            assert len(re.findall(rb"/Type\s*/Page(?!s)", path.read_bytes())) == 5
+            # cover + tour highlights + 2 day pages + journey at a glance + package page
+            assert len(re.findall(rb"/Type\s*/Page(?!s)", path.read_bytes())) == 6
     finally:
         eu.unlink(missing_ok=True)
         th.unlink(missing_ok=True)

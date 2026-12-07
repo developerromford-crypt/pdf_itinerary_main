@@ -73,8 +73,8 @@ def test_chat_message_accept_and_generate_branded_pdf(client, monkeypatch):
 
 
 def _check_pdf(path: Path, raw: bytes) -> None:
-    # cover + overview + 4 day pages + package page (page objects are "/Type /Page", not "/Pages")
-    assert len(re.findall(rb"/Type\s*/Page(?!s)", raw)) == 7
+    # cover + tour highlights + 4 day pages + journey at a glance + package page ("/Type /Page", not "/Pages")
+    assert len(re.findall(rb"/Type\s*/Page(?!s)", raw)) == 8
 
     try:
         import fitz  # PyMuPDF is optional; text checks run only when it is installed
@@ -87,9 +87,9 @@ def _check_pdf(path: Path, raw: bytes) -> None:
     finally:
         doc.close()
 
-    assert "YOUR HOLIDAY OVERVIEW" in text
+    assert "TOUR HIGHLIGHTS" in text and "YOUR JOURNEY AT A GLANCE" in text
     assert "DAY 01" in text and "DAY 04" in text
     assert "Mike Garden Resort Hotel" in text
-    assert "PACKAGE DETAILS" in text
+    assert "PACKAGE INCLUSIONS & EXCLUSIONS" in text
     # Internal staff notes must never reach the customer PDF
     assert "STAFF ONLY" not in text

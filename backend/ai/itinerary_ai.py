@@ -23,6 +23,34 @@ Return ONLY valid JSON (no markdown fences) matching this exact structure:
   "trip_highlights": ["6-8 short highlight lines, e.g. 'Sunset over the Alhambra in Granada'"],
   "good_to_know": ["Visa / entry", "Weather in the travel month", "Driving or transfer tips", "Money, tipping, local customs"],
   "suggestions": ["2-4 optional extras, upgrades or alternatives the customer may like"],
+  "brochure": {
+    "collection": "European Self-Drive Collection",
+    "series": "Euro Drive",
+    "trip_name": "Adriatic Bays & Heritage",
+    "tagline": "Montenegro coast, Albanian heritage and the Bay of Kotor",
+    "countries": ["Montenegro", "Albania"],
+    "start_city": "Podgorica",
+    "trip_type": "Round trip",
+    "season_label": "September journey",
+    "cover_summary": "A five-day Podgorica round trip connecting Shkoder's castle heritage with Ulcinj, Budva, Sveti Stefan, Kotor and Perast before returning to Montenegro's capital.",
+    "route_stops": ["Podgorica", "Shkoder", "Ulcinj", "Budva", "Sveti Stefan", "Kotor", "Perast", "Tivat", "Virpazar*", "Podgorica", "Ostrog*", "Airport"],
+    "highlights_headline": "Two countries, castles & Adriatic bays",
+    "highlights_intro": "Discover the landscapes, heritage and memorable moments of your European journey.",
+    "tour_highlights": [
+      {"label": "Albanian heritage", "places": "Shkoder & Rozafa Castle", "icon": "mountain",
+       "text": "Discover northern Albania's historic city, castle views and the lively Kole Idromeno pedestrian street."}
+    ],
+    "glance_notes": [
+      {"heading": "Hotels & meals", "text": "Four nights: Shkoder, Albania (1); Budva, Montenegro (1); Kotor, Montenegro (1); Podgorica, Montenegro (1). Proposed accommodation: 3-star hotels with breakfast and parking available; parking charges are excluded."},
+      {"heading": "Your self-drive journey", "text": "Collect and return the rental car at Podgorica Airport. ..."},
+      {"heading": "Optional experiences", "text": "The Perast boat excursion, San Giovanni Fortress climb ... are optional."}
+    ],
+    "glance_footnote": "Driving figures exclude sightseeing and border queues. Photographs illustrate destinations; seasonal scenery may differ.",
+    "photo_spots_intro": "Landscapes, architecture and waterfronts along your route.",
+    "photo_spots": [{"title": "Shkoder & Rozafa", "text": "The castle ramparts and views across the rivers and northern Albanian landscape."}],
+    "inclusions_note": "Package basis for your quotation",
+    "exclusions_note": "Unless expressly included in the quotation"
+  },
   "inclusions": ["Item 1", "Item 2"],
   "exclusions": ["Item 1", "Item 2"],
   "important_info": "Visa, driving, seasonal notes.",
@@ -63,6 +91,18 @@ Return ONLY valid JSON (no markdown fences) matching this exact structure:
       "transport_mode": "self-drive",
       "internal_notes": "",
       "photo_query": "Most photogenic real landmark visited this day, with its city, e.g. 'Rozafa Castle Shkoder'",
+      "photo_query_2": "A second, different real landmark of this day, with its city, e.g. 'Shkoder Old Town'",
+      "photo_captions": ["Rozafa Castle, Shkoder", "Shkoder Old Town"],
+      "distance": "Approx. 65-80 km",
+      "driving_time": "Allow 1.5-2 hr",
+      "overnight": "Shkoder, Albania",
+      "travel_note": "One short practical note, or empty",
+      "activity_points": [
+        "Arrive at **Podgorica Airport** and collect your rental car.",
+        "Drive towards Albania through the **Bozaj / Hani i Hotit** border crossing.",
+        "Arrive in **Shkoder** and check in at your hotel.",
+        "Visit **Rozafa Castle** for views over the surrounding rivers and landscape."
+      ],
       "activities": [
         {
           "sort_order": 1,
@@ -87,6 +127,34 @@ CRITICAL RULES:
 5. The customer PDF is built ONLY from this JSON, so it must hold every detail from the conversation: each day needs
    a full "summary", "highlights", a "tip" and 2-4 activities with real descriptions. Fill "overview",
    "trip_highlights", "good_to_know" and "suggestions" too. Never leave them short or empty.
+6. "brochure" and the day fields "activity_points", "distance", "driving_time", "overnight", "travel_note",
+   "photo_query_2" and "photo_captions" are printed in the Romford brochure PDF. Write them in the Romford brochure
+   house style, exactly like the example values above:
+   - Short, factual, British English. No exclamation marks, no emojis, no hype words ("breathtaking", "unforgettable").
+   - "collection": European trips "European Self-Drive Collection" (self-drive) or "European Holiday Collection";
+     other regions e.g. "Southeast Asia Collection", "Silk Road Collection", "Africa Safari Collection".
+     "series": "Euro Drive" for European self-drive trips, otherwise the country or region (e.g. "Thailand").
+   - "trip_name": 2-5 evocative words, often "X & Y" (e.g. "Bosnian Bridges & Emerald Waters"). No day counts.
+   - "tagline": one line under 70 characters. "cover_summary": 1-2 sentences naming the route's key places.
+   - "trip_type": "Round trip" when the trip starts and ends in the same city, otherwise "One way".
+     "season_label": "<Month> journey" when the travel month is known, else omit.
+   - "route_stops": every overnight and sightseeing stop in travel order, repeating a city when the route returns
+     to it, ending with "Airport" when the trip ends with an airport drop-off. Mark optional stops with "*".
+   - "highlights_headline": 3-7 words summing up the trip. Exactly 4 "tour_highlights": "label" 2-4 words (a theme),
+     "places" the places it covers, "text" ONE sentence, "icon" one of mountain, heritage, water, camera, nature,
+     road, city.
+   - Each day: 4-6 "activity_points", in travel order, each ONE sentence under 110 characters, starting with a verb,
+     with real place names in **bold**. Say "subject to access", "where accessible", "if operating" or "optional"
+     where things depend on opening, weather or time; never promise tickets or entry.
+   - "distance": "Approx. 120-140 km" (a range; omit on days without driving). "driving_time": "Allow 2.5-3.5 hr"
+     (a range; driving only, excluding stops). "overnight": "City, Country", or "Departure - no overnight stay"
+     on the last day. "meals": e.g. "Breakfast" or "Own arrangements on arrival".
+   - "travel_note": only when useful (border, parking, optional stop timing, viewpoint-only visits); else "".
+   - "glance_notes": 3 notes: "Hotels & meals" (nights per city and hotel standard), "Your self-drive journey" (or
+     "Your transfers" when not self-drive: car collection/return, borders, parking) and "Optional experiences" or a
+     seasonal planning note. "photo_spots": exactly 4, "title" 2-4 words, "text" one sentence about what to photograph.
+   - Inclusions and exclusions are short noun phrases like "4 nights in 3-star accommodation with breakfast",
+     "Road tolls", "Parking charges", "Visa fees and VFS fees, where applicable".
 """
 
 
@@ -230,6 +298,7 @@ def generate_itinerary_from_form(
             operation="form_generate",
             preferred_provider=preferred_provider,
             preferred_model=preferred_model,
+            max_tokens=16000,  # the brochure wording makes the JSON long
         )
         parsed = _extract_json(res["content"])
         parsed["_ai_meta"] = {

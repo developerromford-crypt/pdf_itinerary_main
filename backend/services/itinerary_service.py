@@ -22,15 +22,21 @@ from backend.services.validation import validate_itinerary_data
 def _photo_queries(version: ItineraryVersion) -> Dict[str, Any]:
     """AI-suggested photo subjects kept in the version snapshot (no DB columns needed)."""
     snap = version.snapshot_json if isinstance(version.snapshot_json, dict) else {}
-    days = {}
+    days, second = {}, {}
     for d in snap.get("days") or []:
-        if isinstance(d, dict) and d.get("photo_query") and d.get("day_number") is not None:
+        if not isinstance(d, dict) or d.get("day_number") is None:
+            continue
+        if d.get("photo_query"):
             days[int(d["day_number"])] = str(d["photo_query"])
-    return {"cover": snap.get("cover_photo_query") or None, "days": days}
+        if d.get("photo_query_2"):
+            second[int(d["day_number"])] = str(d["photo_query_2"])
+    return {"cover": snap.get("cover_photo_query") or None, "days": days, "days2": second}
 
 
-TRIP_EXTRA_KEYS = ("overview", "trip_highlights", "good_to_know", "suggestions", "cover_photo_query")
-DAY_EXTRA_KEYS = ("highlights", "tip", "photo_query")
+TRIP_EXTRA_KEYS = ("overview", "trip_highlights", "good_to_know", "suggestions", "cover_photo_query", "brochure")
+# Brochure-style day details (see the PDF reference pattern): distance, activity bullets, travel note, photo captions.
+DAY_EXTRA_KEYS = ("highlights", "tip", "photo_query", "photo_query_2", "distance", "driving_time",
+                  "activity_points", "overnight", "travel_note", "photo_captions")
 
 
 def _snapshot(version: Optional[ItineraryVersion]) -> Dict[str, Any]:
@@ -57,6 +63,10 @@ def _as_list(value: Any) -> List[str]:
     return []
 
 
+def _activity_titles(day: Dict[str, Any]) -> List[str]:
+    return [str(a.get("title") or "").strip().lower() for a in day.get("activities") or [] if isinstance(a, dict)]
+
+
 def carry_forward_extras(update_data: Dict[str, Any], previous: Optional[ItineraryVersion]) -> Dict[str, Any]:
     """
     Keep the AI's rich details when a new version is saved without them (e.g. from the editor,
@@ -70,13 +80,27 @@ def carry_forward_extras(update_data: Dict[str, Any], previous: Optional[Itinera
         if not merged.get(key) and snap.get(key):
             merged[key] = snap[key]
     old_days = _day_extras(snap)
+    old_raw = {}
+    for od in snap.get("days") or []:
+        try:
+            old_raw[int(od.get("day_number"))] = od
+        except (TypeError, ValueError, AttributeError):
+            continue
     new_days = []
     for d in merged.get("days") or []:
         if isinstance(d, dict):
             try:
-                extras = old_days.get(int(d.get("day_number")), {})
+                number = int(d.get("day_number"))
             except (TypeError, ValueError):
-                extras = {}
+                number = None
+            extras = dict(old_days.get(number, {}))
+            before = old_raw.get(number) or {}
+            # Brochure wording must follow the editor's changes: new activities -> new bullets, new route -> new figures.
+            if _activity_titles(d) != _activity_titles(before) and "activities" in d:
+                extras.pop("activity_points", None)
+            if (d.get("route_summary") or "") != (before.get("route_summary") or "") and "route_summary" in d:
+                extras.pop("distance", None)
+                extras.pop("driving_time", None)
             d = {**{k: v for k, v in extras.items() if not d.get(k)}, **d}
         new_days.append(d)
     if "days" in merged:
@@ -93,6 +117,7 @@ def serialize_version(version: ItineraryVersion) -> Dict[str, Any]:
         "trip_highlights": _as_list(snap.get("trip_highlights")),
         "good_to_know": _as_list(snap.get("good_to_know")),
         "suggestions": _as_list(snap.get("suggestions")),
+        "brochure": snap.get("brochure") if isinstance(snap.get("brochure"), dict) else {},
         "id": version.id,
         "version_number": version.version_number,
         "change_summary": version.change_summary,
@@ -122,6 +147,10 @@ def serialize_version(version: ItineraryVersion) -> Dict[str, Any]:
                 "internal_notes": d.internal_notes,
                 "highlights": _as_list(day_extras.get(d.day_number, {}).get("highlights")),
                 "tip": str(day_extras.get(d.day_number, {}).get("tip") or ""),
+                **{k: day_extras.get(d.day_number, {}).get(k) for k in
+                   ("distance", "driving_time", "overnight", "travel_note", "photo_query_2")},
+                "activity_points": _as_list(day_extras.get(d.day_number, {}).get("activity_points")),
+                "photo_captions": _as_list(day_extras.get(d.day_number, {}).get("photo_captions")),
                 "activities": [
                     {
                         "id": a.id,

@@ -70,8 +70,8 @@ def test_pdf_prints_chat_details(client, monkeypatch):
             return
         with fitz.open(path) as doc:
             text = " ".join(page.get_text() for page in doc)
-        for expected in ("A relaxed beach-and-city escape", "Grand Palace in Bangkok", "DAY HIGHLIGHTS",
-                         "Highlight A of day 3", "LOCAL TIP", "Tip for day 4", "GOOD TO KNOW",
+        for expected in ("A relaxed beach-and-city escape", "GRAND PALACE IN BANGKOK", "YOUR DAY 3 ACTIVITIES",
+                         "Highlight A of day 3", "Travel note: Tip for day 4", "GOOD TO KNOW",
                          "January is dry and sunny", "Chao Phraya dinner cruise"):
             assert expected in text, expected
         assert "STAFF ONLY" not in text
