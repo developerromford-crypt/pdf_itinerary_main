@@ -123,7 +123,8 @@ CRITICAL RULES:
 4. "cover_photo_query" and each day's "photo_query" are used to find a real photograph for the PDF. Name ONE specific,
    well-known, real place the traveller actually sees (landmark, old town, bay, temple, castle) plus its city, using the
    name most commonly used in English. Never use generic words like "arrival", "hotel", "transfer" or "free day";
-   on travel-only days, name the most scenic place on that day's route.
+   on travel-only days, name the most scenic place on that day's route. Photos must show the PLACE itself: never ask
+   for animals, birds, food, people, interiors, vehicles, signs or small objects, only the landmark, town or view.
 5. The customer PDF is built ONLY from this JSON, so it must hold every detail from the conversation: each day needs
    a full "summary", "highlights", a "tip" and 2-4 activities with real descriptions. Fill "overview",
    "trip_highlights", "good_to_know" and "suggestions" too. Never leave them short or empty.

@@ -60,16 +60,16 @@ def test_library_photos_follow_itinerary_keywords_not_day_numbers():
     ]
     photos = g._collect_photos("Thailand", ["Bangkok"], days, online=False, title="Bangkok city break")
     assert photos["days"][2][0][0].name == "thailand_day5.png"
-    # Nothing in the library is about Day 1, so it reuses a photo of this trip instead of an empty panel
-    assert photos["days"][1][0][0].name == "thailand_day5.png"
+    # Nothing in the library is about Day 1: it gets no photo rather than an unrelated one
+    assert photos["days"][1] == []
     # No "pattaya" anywhere in the trip, so the Pattaya cover is never picked; the trip's own photo fills the cover
     assert photos["cover"].name == "thailand_day5.png"
     assert all("Pattaya" not in credit for credit in photos["credits"])
     assert any("Marble Temple" in credit for credit in photos["credits"])
 
 
-def test_every_day_gets_a_photo_when_its_own_search_finds_nothing(monkeypatch):
-    """A day whose landmark search returns nothing borrows another photo of the trip (no empty navy panel)."""
+def test_day_without_a_photo_of_its_own_place_is_left_without_one(monkeypatch):
+    """Only pictures of the day's own place are used: Granada found nothing, so it is not padded with Seville photos."""
     from backend.pdf.images import Photo
 
     def fake_find(requests, want_per_query=1, want=None):
@@ -90,7 +90,17 @@ def test_every_day_gets_a_photo_when_its_own_search_finds_nothing(monkeypatch):
     ]
     photos = g._collect_photos("Spain", ["Seville", "Granada"], days, online=True, title="Andalusia")
     assert photos["cover"] is not None and photos["hero"] is not None
-    assert photos["days"][1] and photos["days"][2]
+    assert photos["days"][1] and photos["days"][2] == []
+
+
+def test_animals_objects_and_interiors_are_not_used_as_place_photos():
+    from backend.pdf.images import _UNWANTED_FILE
+
+    for title in ("Black-headed gull in flight at Lake Geneva", "Barn near Wilderswil - Lauterbrunnen", "Cows near Zermatt",
+                  "Hotel room interior Kotor", "Portrait of a man in Budva", "Food dish in Shkoder"):
+        assert _UNWANTED_FILE.search(title), title
+    for title in ("Chapel Bridge, Lucerne", "Rozafa Castle, Shkoder", "Matterhorn from Gornergrat", "Bay of Kotor panorama"):
+        assert not _UNWANTED_FILE.search(title), title
 
 
 def test_phuket_trip_does_not_reuse_pattaya_photos():

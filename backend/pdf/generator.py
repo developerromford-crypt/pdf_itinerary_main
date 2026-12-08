@@ -589,25 +589,13 @@ def _collect_photos(
                         return take(Path(photo.path), photo.title, photo.credit)
             return None
 
-        def any_unused(prefer: str) -> Optional[Path]:
-            """Any photo found for this trip that is not used yet, photos of `prefer` first."""
-            queries = sorted(found, key=lambda q: 0 if prefer and photo_lookup.mentions([prefer], q) else 1)
-            for query in queries:
-                for photo in found[query]:
-                    if photo.path not in used:
-                        return take(Path(photo.path), photo.title, photo.credit)
-            return None
-
         cover = cover or from_online("cover")
         hero = hero or from_online("hero")
         for number in numbers:
             day_main[number] = day_main[number] or from_online(f"day{number}")
             day_second[number] = day_second[number] or from_online(f"day{number}b")
-        # Days whose own searches found nothing get another photo of the trip instead of an empty panel.
-        for idx, number in enumerate(numbers):
-            if not day_main[number]:
-                city = days[idx].get("destination_city") or ""
-                day_main[number] = any_unused(city)
+        # A day whose place has no suitable photo keeps a plain navy banner: only pictures of the day's own
+        # places are printed, never a random photo of the trip.
         # Spare photos of the same city become each day's second picture.
         for idx, number in enumerate(numbers):
             city = days[idx].get("destination_city") or ""
@@ -617,14 +605,11 @@ def _collect_photos(
                 if spare:
                     day_second[number] = take(Path(spare.path), spare.title, spare.credit)
 
-    # Last resort: never leave the cover, overview or a day without a picture when the trip has any photo.
+    # The cover and overview may share the trip's best place photo; days are never padded with other pictures.
     every = [p for p in [cover, hero] + list(day_main.values()) + list(day_second.values()) if p]
     if every:
         cover = cover or hero or every[0]
         hero = hero or next((p for p in every if p != cover), cover)
-        for idx, number in enumerate(numbers):
-            if not day_main[number]:
-                day_main[number] = every[(idx + 1) % len(every)]
 
     days_out: Dict[int, List[Tuple[Path, str]]] = {}
     for number in numbers:

@@ -50,7 +50,15 @@ DOWNLOAD_GAP = 0.6  # seconds between image downloads (all threads together)
 _UNWANTED_FILE = re.compile(
     r"\b(map|locator|flag|coat of arms|logo|montage|collage|composite|diagram|plan|seal"
     r"|snake|vipera|viper|lizard|podarcis|insect|beetle|spider|moth|butterfly|caterpillar|frog|toad|wasp|bee"
-    r"|specimen|herbarium|fungus|mushroom|larva)\b",
+    r"|specimen|herbarium|fungus|mushroom|larva"
+    r"|bird|gull|duck|swan|goose|geese|eagle|owl|pigeon|heron|stork|cormorant|parrot|fish|cow|cows|cattle|sheep|goat"
+    r"|horse|donkey|dog|cat|deer|fox|bear|wolf|squirrel|flower|flowers|blossom|orchid|plant|leaf"
+    r"|barn|shed|hut|farm|farmhouse|garage|parking|supermarket|petrol"
+    r"|portrait|selfie|people|crowd|wedding|concert|festival|protest|demonstration|uniform|cosplay"
+    r"|interior|inside|room|lobby|menu|food|dish|meal|cake|bread|coffee|bottle|label"
+    r"|sign|signpost|plaque|inscription|tombstone|grave|poster|stamp|coin|banknote|ticket"
+    r"|bus|truck|lorry|tram|locomotive|aircraft|airplane|plane|bicycle|motorcycle|scooter|car|cars"
+    r"|close-up|closeup|macro)\b",
     re.IGNORECASE,
 )
 
@@ -320,7 +328,7 @@ def _lookup(query: str, want: int, subject: Sequence[str], place: Sequence[str])
 
 def _cache_key(query: str, subject: Sequence[str], place: Sequence[str], want: int) -> str:
     return "|".join([
-        "v4",  # v4: stricter match and colour check; earlier cached picks are looked up again
+        "v5",  # v5: places only (no animals, objects, interiors or people); earlier cached picks are looked up again
         query.strip().lower(),
         ",".join(sorted(normalize(t) for t in subject)),
         ",".join(sorted(normalize(t) for t in place)),
