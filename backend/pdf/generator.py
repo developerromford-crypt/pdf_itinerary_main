@@ -1318,7 +1318,7 @@ def _plan_photos(br: Dict[str, Any], photos: Dict[str, Any]) -> Dict[str, Any]:
         if i + 1 < len(numbers) and day_photos.get(numbers[i + 1]):
             nxt = numbers[i + 1]
             row.append((day_photos[nxt][0][0], f"Coming next: {caption_for(nxt, 0, by_number[nxt]['title'].title())}"))
-        else:
+        elif i == len(numbers) - 1:  # journey memories only on the last day, as in the reference brochures
             earlier = next((day_photos[n][0] for n in numbers[: max(i, 1)] if day_photos.get(n)), None) or (
                 (photos["cover"], br["trip_name"].title()) if photos.get("cover") else None)
             if earlier:
