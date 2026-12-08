@@ -36,3 +36,10 @@ Distances and times as ranges: `Approx. 120-140 km`, `Allow 2.5-3.5 hr`. Overnig
 
 `tests/fixtures_adriatic.py` holds the Adriatic Bays brochure as itinerary data; `tests/test_pdf_reference_pattern.py`
 checks the sections and order against it.
+
+## Photos: places only
+
+Every photo shows a place the trip actually visits: the day's landmark (`photo_query`), its city, or a stop on that
+day's own route. No animals, food, people, interiors, vehicles, aircraft, airports, signs, satellite images or
+camera-numbered files (`backend/pdf/images.py`, `_UNWANTED_FILE` / `_CAMERA_NAME`). A day with no photo of its own
+places keeps a plain navy banner rather than borrowing another day's picture. "Journey memories" appears only on the last day.
