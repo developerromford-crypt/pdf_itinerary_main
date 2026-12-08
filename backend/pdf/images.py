@@ -230,7 +230,7 @@ def _resolve_query(query: str, want: int, subject: Sequence[str], place: Sequenc
     """Return up to `want` usable photo records for one query (live lookup)."""
     usable: List[dict] = []
     titles = [t for t in _search_commons(query)
-              if _title_matches(t.replace("File:", ""), subject, place) and not _UNWANTED_FILE.search(t.replace("_", " ")) and not _CAMERA_NAME.search(t.replace("File:", ""))]
+              if _title_matches(t.replace("File:", ""), subject, place) and not _UNWANTED_FILE.search(t.replace("_", " ")) and not _CAMERA_NAME.search(t.replace("File:", "").replace("_", " "))]
     for page in _file_info(titles[:10]):
         info = (page.get("imageinfo") or [{}])[0]
         if info.get("mime", "") not in ("image/jpeg", "image/png"):
@@ -288,7 +288,7 @@ def _wikipedia_lead_photo(query: str, place: Sequence[str], subject: Sequence[st
     pages = sorted((data.get("query") or {}).get("pages", {}).values(), key=lambda p: p.get("index", 99))
     for page in pages:
         name = page.get("pageimage")
-        if not name or _UNWANTED_FILE.search(name.replace("_", " ")) or _CAMERA_NAME.search(name):
+        if not name or _UNWANTED_FILE.search(name.replace("_", " ")) or _CAMERA_NAME.search(name.replace("_", " ")):
             continue
         about = f"{page.get('title', '')} {name.replace('_', ' ')}"
         if (subject or place) and not mentions(list(subject) + list(place), about):
@@ -335,7 +335,7 @@ def _lookup(query: str, want: int, subject: Sequence[str], place: Sequence[str])
 
 def _cache_key(query: str, subject: Sequence[str], place: Sequence[str], want: int) -> str:
     return "|".join([
-        "v8",  # v8: places only (no animals, objects, interiors, people or aircraft); earlier cached picks are looked up again
+        "v9",  # v9: places only (no animals, objects, interiors, people or aircraft); earlier cached picks are looked up again
         query.strip().lower(),
         ",".join(sorted(normalize(t) for t in subject)),
         ",".join(sorted(normalize(t) for t in place)),
