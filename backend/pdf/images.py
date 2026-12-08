@@ -58,8 +58,14 @@ _UNWANTED_FILE = re.compile(
     r"|interior|inside|room|lobby|menu|food|dish|meal|cake|bread|coffee|bottle|label"
     r"|sign|signpost|plaque|inscription|tombstone|grave|poster|stamp|coin|banknote|ticket"
     r"|bus|truck|lorry|tram|locomotive|aircraft|airplane|plane|bicycle|motorcycle|scooter|car|cars"
-    r"|airbus|boeing|airliner|jet|jets|helicopter|runway|apron|cockpit|airline|swiss air lines|a3[0-9]{2}|b7[0-9]{2}"
+    r"|airport|terminal|aeroport|flughafen|airbus|boeing|airliner|jet|jets|helicopter|runway|apron|cockpit|airline|swiss air lines|a3[0-9]{2}|b7[0-9]{2}"
     r"|close-up|closeup|macro)\b",
+    re.IGNORECASE,
+)
+
+# Camera-style names ("Geneve 2024 (96)", "IMG_1234", "DSC01234") say nothing about what the picture shows.
+_CAMERA_NAME = re.compile(
+    r"(?:^|[ _])(?:img|dsc|dscf|dscn|pxl|dji|gopr)[ _-]?\d+|\(\d+\)|\b20\d{2}[ _-]\(\d+\)",
     re.IGNORECASE,
 )
 
@@ -224,7 +230,7 @@ def _resolve_query(query: str, want: int, subject: Sequence[str], place: Sequenc
     """Return up to `want` usable photo records for one query (live lookup)."""
     usable: List[dict] = []
     titles = [t for t in _search_commons(query)
-              if _title_matches(t.replace("File:", ""), subject, place) and not _UNWANTED_FILE.search(t.replace("_", " "))]
+              if _title_matches(t.replace("File:", ""), subject, place) and not _UNWANTED_FILE.search(t.replace("_", " ")) and not _CAMERA_NAME.search(t.replace("File:", ""))]
     for page in _file_info(titles[:10]):
         info = (page.get("imageinfo") or [{}])[0]
         if info.get("mime", "") not in ("image/jpeg", "image/png"):
@@ -282,7 +288,7 @@ def _wikipedia_lead_photo(query: str, place: Sequence[str], subject: Sequence[st
     pages = sorted((data.get("query") or {}).get("pages", {}).values(), key=lambda p: p.get("index", 99))
     for page in pages:
         name = page.get("pageimage")
-        if not name or _UNWANTED_FILE.search(name.replace("_", " ")):
+        if not name or _UNWANTED_FILE.search(name.replace("_", " ")) or _CAMERA_NAME.search(name):
             continue
         about = f"{page.get('title', '')} {name.replace('_', ' ')}"
         if (subject or place) and not mentions(list(subject) + list(place), about):
@@ -329,7 +335,7 @@ def _lookup(query: str, want: int, subject: Sequence[str], place: Sequence[str])
 
 def _cache_key(query: str, subject: Sequence[str], place: Sequence[str], want: int) -> str:
     return "|".join([
-        "v6",  # v6: places only (no animals, objects, interiors, people or aircraft); earlier cached picks are looked up again
+        "v7",  # v7: places only (no animals, objects, interiors, people or aircraft); earlier cached picks are looked up again
         query.strip().lower(),
         ",".join(sorted(normalize(t) for t in subject)),
         ",".join(sorted(normalize(t) for t in place)),
