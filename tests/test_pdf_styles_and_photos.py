@@ -96,8 +96,8 @@ def test_day_without_a_photo_of_its_own_place_is_left_without_one(monkeypatch):
 def test_animals_objects_and_interiors_are_not_used_as_place_photos():
     from backend.pdf.images import _CAMERA_NAME, _UNWANTED_FILE
 
-    assert _CAMERA_NAME.search("Geneve 2024 (96).jpg") and _CAMERA_NAME.search("IMG_1234.jpg")
-    assert not _CAMERA_NAME.search("Chapel Bridge, Lucerne.jpg")
+    assert _CAMERA_NAME.search("At Geneva 2024 355.jpg") and _CAMERA_NAME.search("Geneve 2024 (96).jpg") and _CAMERA_NAME.search("IMG_1234.jpg")
+    assert not _CAMERA_NAME.search("Chapel Bridge, Lucerne.jpg") and not _CAMERA_NAME.search("Chapel Bridge, Lucerne, Switzerland 4 July 2026")
 
     for title in ("Black-headed gull in flight at Lake Geneva", "Barn near Wilderswil - Lauterbrunnen", "Cows near Zermatt",
                   "Hotel room interior Kotor", "Portrait of a man in Budva", "Food dish in Shkoder", "Swiss Airbus A350 at Geneva Airport", "Airliner on the apron, Geneva"):

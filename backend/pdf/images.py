@@ -63,9 +63,9 @@ _UNWANTED_FILE = re.compile(
     re.IGNORECASE,
 )
 
-# Camera-style names ("Geneve 2024 (96)", "IMG_1234", "DSC01234") say nothing about what the picture shows.
+# Camera-style names ("Geneve 2024 (96)", "At Geneva 2024 355", "IMG_1234", "DSC01234") say nothing about what the picture shows.
 _CAMERA_NAME = re.compile(
-    r"(?:^|[ _])(?:img|dsc|dscf|dscn|pxl|dji|gopr)[ _-]?\d+|\(\d+\)|\b20\d{2}[ _-]\(\d+\)",
+    r"(?:^|[ _])(?:img|dsc|dscf|dscn|pxl|dji|gopr)[ _-]?\d+|\(\d+\)|\b(?:19|20)\d{2}[ _-]+\(?\d+\)?",
     re.IGNORECASE,
 )
 
@@ -335,7 +335,7 @@ def _lookup(query: str, want: int, subject: Sequence[str], place: Sequence[str])
 
 def _cache_key(query: str, subject: Sequence[str], place: Sequence[str], want: int) -> str:
     return "|".join([
-        "v7",  # v7: places only (no animals, objects, interiors, people or aircraft); earlier cached picks are looked up again
+        "v8",  # v8: places only (no animals, objects, interiors, people or aircraft); earlier cached picks are looked up again
         query.strip().lower(),
         ",".join(sorted(normalize(t) for t in subject)),
         ",".join(sorted(normalize(t) for t in place)),
