@@ -594,8 +594,19 @@ def _collect_photos(
         for number in numbers:
             day_main[number] = day_main[number] or from_online(f"day{number}")
             day_second[number] = day_second[number] or from_online(f"day{number}b")
-        # A day whose place has no suitable photo keeps a plain navy banner: only pictures of the day's own
-        # places are printed, never a random photo of the trip.
+        # A day whose landmark search found nothing may use a spare photo of a place on that day's own route
+        # (its city or a named stop). Never a photo of another day's place: otherwise a plain navy banner.
+        for idx, number in enumerate(numbers):
+            if day_main[number]:
+                continue
+            day = days[idx]
+            places = [p for p in [day.get("destination_city"), day.get("origin_city")] if p]
+            places += [s.strip() for s in re.split(r"\s*(?:-|->|→|–|/|,)\s*", day.get("route_summary") or "") if len(s.strip()) > 2]
+            places = [p for p in places if not re.search(r"airport|hotel|station", p, re.IGNORECASE)]
+            spare = next((ph for q in found for ph in found[q] if ph.path not in used
+                          and any(photo_lookup.mentions([pl], q) or photo_lookup.mentions([pl], ph.title) for pl in places)), None)
+            if spare:
+                day_main[number] = take(Path(spare.path), spare.title, spare.credit)
         # Spare photos of the same city become each day's second picture.
         for idx, number in enumerate(numbers):
             city = days[idx].get("destination_city") or ""

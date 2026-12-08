@@ -58,6 +58,7 @@ _UNWANTED_FILE = re.compile(
     r"|interior|inside|room|lobby|menu|food|dish|meal|cake|bread|coffee|bottle|label"
     r"|sign|signpost|plaque|inscription|tombstone|grave|poster|stamp|coin|banknote|ticket"
     r"|bus|truck|lorry|tram|locomotive|aircraft|airplane|plane|bicycle|motorcycle|scooter|car|cars"
+    r"|satellite|sentinel|landsat|copernicus|from space|iss0|astronaut"
     r"|airport|terminal|aeroport|flughafen|airbus|boeing|airliner|jet|jets|helicopter|runway|apron|cockpit|airline|swiss air lines|a3[0-9]{2}|b7[0-9]{2}"
     r"|close-up|closeup|macro)\b",
     re.IGNORECASE,
@@ -335,7 +336,7 @@ def _lookup(query: str, want: int, subject: Sequence[str], place: Sequence[str])
 
 def _cache_key(query: str, subject: Sequence[str], place: Sequence[str], want: int) -> str:
     return "|".join([
-        "v9",  # v9: places only (no animals, objects, interiors, people or aircraft); earlier cached picks are looked up again
+        "v10",  # v10: places only (no animals, objects, interiors, people or aircraft); earlier cached picks are looked up again
         query.strip().lower(),
         ",".join(sorted(normalize(t) for t in subject)),
         ",".join(sorted(normalize(t) for t in place)),

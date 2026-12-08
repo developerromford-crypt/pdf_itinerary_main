@@ -119,3 +119,24 @@ def test_ai_photo_hint_picks_the_landmark_photo():
     hints = {"cover": None, "days": {1: "Marble Temple Bangkok"}}
     photos = g._collect_photos("Thailand", ["Bangkok"], days, online=False, title="Bangkok", hints=hints)
     assert photos["days"][1][0][0].name == "thailand_day5.png"
+
+
+def test_day_uses_a_spare_photo_of_a_place_on_its_own_route(monkeypatch):
+    from backend.pdf.images import Photo
+
+    def fake_find(requests, want_per_query=1, want=None):
+        return {q: ([Photo(path=str(g.PHOTO_DIR / f"thailand_day{i}.png"), title=f"Lauterbrunnen valley {i}",
+                           artist="", licence="CC0", query=q) for i in (1, 2, 3, 4)] if q == "Lauterbrunnen Switzerland" else [])
+                for q, _s, _p in requests}
+
+    monkeypatch.setattr(g.photo_lookup, "find_photos", fake_find)
+    monkeypatch.setattr(g, "_load_library", lambda: [])
+    days = [
+        {"day_number": 1, "title": "Lauterbrunnen", "destination_city": "Lauterbrunnen", "activities": []},
+        {"day_number": 2, "title": "Grindelwald", "destination_city": "Interlaken",
+         "route_summary": "Interlaken - Lauterbrunnen - Grindelwald", "activities": [{"title": "Nothingfound Glacier"}]},
+        {"day_number": 3, "title": "Geneva", "destination_city": "Geneva", "route_summary": "Zermatt - Geneva", "activities": []},
+    ]
+    photos = g._collect_photos("Switzerland", ["Lauterbrunnen", "Interlaken", "Geneva"], days, online=True, title="Swiss")
+    assert photos["days"][2] and "lauterbrunnen" in photos["days"][2][0][1].lower()  # on day 2's route
+    assert photos["days"][3] == []  # Geneva and Zermatt: no photo of them, so none of Lauterbrunnen either
