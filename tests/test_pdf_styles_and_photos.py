@@ -97,7 +97,7 @@ def test_animals_objects_and_interiors_are_not_used_as_place_photos():
     from backend.pdf.images import _UNWANTED_FILE
 
     for title in ("Black-headed gull in flight at Lake Geneva", "Barn near Wilderswil - Lauterbrunnen", "Cows near Zermatt",
-                  "Hotel room interior Kotor", "Portrait of a man in Budva", "Food dish in Shkoder"):
+                  "Hotel room interior Kotor", "Portrait of a man in Budva", "Food dish in Shkoder", "Swiss Airbus A350 at Geneva Airport", "Airliner on the apron, Geneva"):
         assert _UNWANTED_FILE.search(title), title
     for title in ("Chapel Bridge, Lucerne", "Rozafa Castle, Shkoder", "Matterhorn from Gornergrat", "Bay of Kotor panorama"):
         assert not _UNWANTED_FILE.search(title), title
