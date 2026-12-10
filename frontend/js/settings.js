@@ -32,6 +32,10 @@ async function loadAISettings() {
             <label>Default Model</label>
             <input class="p-model" value="${escapeHtml(p.default_model)}" />
           </div>
+          <div style="grid-column: span 2;">
+            <label>Other models to try, in order (comma separated)</label>
+            <input class="p-models" value="${escapeHtml((p.available_models || []).filter((m) => m !== p.default_model).join(", "))}" placeholder="e.g. openai/gpt-4o, gemini/gemini-2.5-flash" />
+          </div>
           <div>
             <label>Fallback Priority (lower = earlier)</label>
             <input class="p-priority" type="number" value="${p.fallback_priority}" />
@@ -80,6 +84,9 @@ async function saveAIProvider(providerName, makeDefault) {
     default_model: card.querySelector(".p-model").value.trim(),
     fallback_priority: Number(card.querySelector(".p-priority").value || 10),
   };
+  // The default model is tried first; these are the backups, tried in the order typed.
+  const backups = card.querySelector(".p-models").value.split(",").map((m) => m.trim()).filter(Boolean);
+  payload.available_models = [...new Set([payload.default_model, ...backups])];
   if (makeDefault) payload.is_default = true;
   const keyVal = card.querySelector(".p-key").value.trim();
   if (keyVal) payload.api_key = keyVal;
