@@ -140,3 +140,25 @@ def test_day_uses_a_spare_photo_of_a_place_on_its_own_route(monkeypatch):
     photos = g._collect_photos("Switzerland", ["Lauterbrunnen", "Interlaken", "Geneva"], days, online=True, title="Swiss")
     assert photos["days"][2] and "lauterbrunnen" in photos["days"][2][0][1].lower()  # on day 2's route
     assert photos["days"][3] == []  # Geneva and Zermatt: no photo of them, so none of Lauterbrunnen either
+
+
+def test_day_banner_reuses_its_own_place_photo_rather_than_staying_blank(monkeypatch):
+    from backend.pdf.images import Photo
+
+    def fake_find(requests, want_per_query=1, want=None):
+        return {q: ([Photo(path=str(g.PHOTO_DIR / f"thailand_day{i}.png"), title=f"Geneva view {i}",
+                           artist="", licence="CC0", query=q) for i in (1, 2)] if q.startswith("Geneva") else [])
+                for q, _s, _p in requests}
+
+    monkeypatch.setattr(g.photo_lookup, "find_photos", fake_find)
+    monkeypatch.setattr(g, "_load_library", lambda: [])
+    days = [
+        {"day_number": 1, "title": "Geneva", "destination_city": "Geneva", "activities": []},
+        {"day_number": 2, "title": "Geneva Old Town", "destination_city": "Geneva", "activities": [{"title": "Nothingfound Walk"}]},
+        {"day_number": 3, "title": "Zermatt", "destination_city": "Zermatt", "activities": []},
+    ]
+    photos = g._collect_photos("Switzerland", ["Geneva"], days, online=True, title="Swiss")
+    banners = [photos["days"][n][0][0] if photos["days"][n] else None for n in (1, 2, 3)]
+    assert banners[0] and banners[1] and banners[0] != banners[1]  # both Geneva days have a Geneva banner
+    assert "geneva" in photos["days"][2][0][1].lower()
+    assert banners[2] is None  # no Zermatt photo found: a plain banner, never a Geneva one

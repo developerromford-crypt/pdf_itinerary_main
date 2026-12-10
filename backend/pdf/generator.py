@@ -607,6 +607,14 @@ def _collect_photos(
                           and any(photo_lookup.mentions([pl], q) or photo_lookup.mentions([pl], ph.title) for pl in places)), None)
             if spare:
                 day_main[number] = take(Path(spare.path), spare.title, spare.credit)
+                continue
+            # Last resort before a plain banner: a photo of this day's own place already shown elsewhere
+            # (cover, overview or another day's small photo), never another day's banner.
+            banners = {str(p) for p in day_main.values() if p}
+            reuse = next((Path(path) for path in [str(p) for p in [hero, cover] + list(day_second.values()) if p]
+                          if path not in banners and any(photo_lookup.mentions([pl], captions.get(path, "")) for pl in places)), None)
+            if reuse:
+                day_main[number] = reuse
         # Spare photos of the same city become each day's second picture.
         for idx, number in enumerate(numbers):
             city = days[idx].get("destination_city") or ""
