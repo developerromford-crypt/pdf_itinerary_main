@@ -99,7 +99,8 @@ def seed_ai_providers(db: Session) -> None:
             is_default=(name == default_name),
             fallback_priority=0 if name == default_name else priority,
             default_model=_env_default_model(name),
-            available_models=meta["available_models"],
+            available_models=(settings.omniroute_models_list if name == "omniroute" and settings.OMNIROUTE_MODELS.strip()
+                              else meta["available_models"]),
             api_base_url=settings.OMNIROUTE_BASE_URL if name == "omniroute" else meta["api_base_url"],
             encrypted_api_key=encrypt_secret(env_key) if env_key else None,
         )

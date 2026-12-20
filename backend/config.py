@@ -77,6 +77,9 @@ class Settings(BaseSettings):
     OMNIROUTE_API_KEY: str = ""
     OMNIROUTE_BASE_URL: str = "http://localhost:20128/v1"
     OMNIROUTE_DEFAULT_MODEL: str = "openai/gpt-4o-mini"
+    # Comma-separated list of every model OmniRoute should offer, e.g. "model-a,model-b,model-c".
+    # The first one is the default; the others are tried when it is busy or rate-limited.
+    OMNIROUTE_MODELS: str = ""
 
     # Validation Configuration
     MAX_SELF_DRIVE_HOURS_PER_DAY: float = 5.5
@@ -88,6 +91,13 @@ class Settings(BaseSettings):
     @property
     def fallback_order_list(self) -> List[str]:
         return [p.strip().lower() for p in self.FALLBACK_AI_ORDER.split(",") if p.strip()]
+
+    @property
+    def omniroute_models_list(self) -> List[str]:
+        """OmniRoute models from OMNIROUTE_MODELS; the default model is always first."""
+        default = self.OMNIROUTE_DEFAULT_MODEL.strip()
+        others = [m.strip() for m in self.OMNIROUTE_MODELS.split(",") if m.strip() and m.strip() != default]
+        return ([default] if default else []) + list(dict.fromkeys(others))
 
 
 settings = Settings()
