@@ -212,10 +212,13 @@ document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("ed-generate-pdf-btn").addEventListener("click", async () => {
     if (!CURRENT_ITINERARY) return;
     const tpl = document.getElementById("ed-pdf-template").value || null;
+    const choice = await askPhotoSource({ destination: CURRENT_ITINERARY.destination_country || "", days: CURRENT_ITINERARY.num_days || 0 });
+    if (!choice) return;
     try {
       const res = await API.post(`/api/itineraries/${CURRENT_ITINERARY.id}/pdf`, {
         version_number: CURRENT_ITINERARY.active_version.version_number,
         template_override: tpl,
+        ...photoChoiceBody(choice),
       });
       document.getElementById("ed-pdf-links").innerHTML = `
         <a class="btn btn-outline btn-sm" href="${res.preview_url}" target="_blank">Preview PDF</a>

@@ -13,6 +13,7 @@ function switchView(viewName) {
 
   if (viewName === "dashboard") loadDashboard();
   if (viewName === "library") loadLibrary();
+  if (viewName === "images") loadImageDatabase();
   if (viewName === "ai-settings") loadAISettings();
   if (viewName === "chatbot") loadChatThreads();
 }

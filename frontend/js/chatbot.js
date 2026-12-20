@@ -429,24 +429,44 @@ async function generateChatPdf() {
     return;
   }
 
-  btn.disabled = true;
-  label.textContent = "Creating PDF with photos...";
-  linksBox.innerHTML = `<span class="pdf-progress"><span class="typing-dots"><i></i><i></i><i></i></span>Building your itinerary PDF with destination photos. This can take up to a minute.</span>`;
+  let thread;
+  let choice;
   try {
-    let thread = await API.get(`/api/chat/threads/${window.APP_STATE.activeThreadId}`);
+    thread = await API.get(`/api/chat/threads/${window.APP_STATE.activeThreadId}`);
+    if (!thread.pending_proposal && !thread.itinerary_id) {
+      showToast("Ask the chatbot for an itinerary first, then generate the PDF.", true);
+      return;
+    }
+    // 1. photos found automatically (AI)   2. Manually: pick pictures from the Image Database
+    let destination = thread.pending_proposal ? thread.pending_proposal.destination_country : "";
+    let days = thread.pending_proposal ? Number(thread.pending_proposal.num_days) || 0 : 0;
+    if (!destination && thread.itinerary_id) {
+      const itinerary = await API.get(`/api/itineraries/${thread.itinerary_id}`);
+      destination = itinerary.destination_country || "";
+      days = itinerary.num_days || 0;
+    }
+    choice = await askPhotoSource({ destination, days });
+  } catch (err) {
+    showToast(err.message, true);
+    return;
+  }
+  if (!choice) return; // cancelled
+
+  btn.disabled = true;
+  const manual = choice.mode === "manual";
+  label.textContent = manual ? "Creating PDF with your pictures..." : "Creating PDF with photos...";
+  linksBox.innerHTML = `<span class="pdf-progress"><span class="typing-dots"><i></i><i></i><i></i></span>${manual
+    ? "Building your itinerary PDF with the pictures you selected."
+    : "Building your itinerary PDF with destination photos."} This can take up to a minute.</span>`;
+  try {
     if (thread.pending_proposal) {
       // A PDF needs saved itinerary data, so save the latest AI proposal first.
       const accepted = await API.post(`/api/chat/threads/${thread.id}/accept-proposal`);
       thread = { itinerary_id: accepted.itinerary.id };
       await loadChatThreads();
     }
-    if (!thread.itinerary_id) {
-      linksBox.innerHTML = "";
-      showToast("Ask the chatbot for an itinerary first, then generate the PDF.", true);
-      return;
-    }
 
-    const res = await API.post(`/api/itineraries/${thread.itinerary_id}/pdf`, {});
+    const res = await API.post(`/api/itineraries/${thread.itinerary_id}/pdf`, photoChoiceBody(choice));
     linksBox.innerHTML = `
       <a class="btn btn-outline btn-sm" href="${res.preview_url}" target="_blank">${icon("eye", 14)}Preview PDF</a>
       <a class="btn btn-accent btn-sm" href="${res.download_url}">${icon("download", 14)}Download (${escapeHtml(res.filename)})</a>

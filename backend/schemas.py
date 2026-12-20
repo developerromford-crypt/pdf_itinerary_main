@@ -147,3 +147,7 @@ class AIProviderUpdateRequest(BaseModel):
 class PDFGenerateRequest(BaseModel):
     version_number: Optional[int] = None
     template_override: Optional[str] = None
+    # "auto": the app finds photos of the places itself. "manual": only the Image Database pictures in image_ids
+    # (in the order staff selected them) are used.
+    photo_mode: str = "auto"
+    image_ids: List[int] = []

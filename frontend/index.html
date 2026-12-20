@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Romford Holidays – AI Itinerary Creation System</title>
   <link rel="icon" type="image/svg+xml" href="/static/img/romford-icon.svg" />
-  <link rel="stylesheet" href="/static/css/styles.css?v=2026120501" />
+  <link rel="stylesheet" href="/static/css/styles.css?v=2026122001" />
 </head>
 <body>
   <div class="app-shell">
@@ -18,6 +18,7 @@
       <button class="nav-btn" data-view="chatbot"><span data-icon="chat"></span>AI Chatbot</button>
       <button class="nav-btn" data-view="editor"><span data-icon="edit"></span>Itinerary Editor</button>
       <button class="nav-btn" data-view="library"><span data-icon="library"></span>Itinerary Library</button>
+      <button class="nav-btn nav-sub" data-view="images"><span data-icon="image"></span>Image Database</button>
       <button class="nav-btn" data-view="ai-settings"><span data-icon="settings"></span>AI Settings</button>
     </aside>
 
@@ -180,6 +181,13 @@
         </div>
       </section>
 
+      <!-- IMAGE DATABASE (under Itinerary Library) -->
+      <section id="view-images" class="view-section">
+        <h2>Image Database</h2>
+        <p class="lib-intro">Pictures for the PDFs, in the same region folders as the Itinerary Library. Open a folder, then a country, and add pictures by uploading files or pasting links (Google Images links are downloaded and saved automatically). When you make a PDF and choose <strong>Manually</strong>, you pick from here.</p>
+        <div id="imgdb-root"></div>
+      </section>
+
       <!-- AI SETTINGS -->
       <section id="view-ai-settings" class="view-section">
         <h2>Admin: Multi-AI Provider Settings</h2>
@@ -198,12 +206,13 @@
 
   <div id="toast" class="toast"></div>
 
-  <script src="/static/js/icons.js?v=2026120501"></script>
+  <script src="/static/js/icons.js?v=2026122001"></script>
   <script src="/static/js/api.js?v=2026120501"></script>
-  <script src="/static/js/chatbot.js?v=2026120501"></script>
-  <script src="/static/js/editor.js?v=2026120501"></script>
+  <script src="/static/js/chatbot.js?v=2026122001"></script>
+  <script src="/static/js/editor.js?v=2026122001"></script>
   <script src="/static/js/library.js?v=2026120501"></script>
+  <script src="/static/js/images.js?v=2026122001"></script>
   <script src="/static/js/settings.js?v=2026121001"></script>
-  <script src="/static/js/app.js?v=2026121001"></script>
+  <script src="/static/js/app.js?v=2026122001"></script>
 </body>
 </html>

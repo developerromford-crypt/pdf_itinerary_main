@@ -1,3 +1,5 @@
+import shutil
+import tempfile
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -6,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from backend.config import PDF_STORAGE_DIR
 from backend.database import get_db
-from backend.models import GeneratedPDF
+from backend.models import GeneratedPDF, ImageAsset
 from backend.pdf.generator import REGIONAL_THEMES, generate_itinerary_pdf
 from backend.schemas import PDFGenerateRequest
 from backend.services.destinations import build_itinerary_filename, resolve_destination_mapping
@@ -36,6 +38,14 @@ def generate_pdf(itinerary_id: int, payload: PDFGenerateRequest, db: Session = D
     if not active:
         raise HTTPException(status_code=400, detail="No version available for this itinerary")
 
+    manual_rows: list = []
+    if payload.photo_mode == "manual":
+        ids = list(dict.fromkeys(payload.image_ids))
+        found = {r.id: r for r in db.query(ImageAsset).filter(ImageAsset.id.in_(ids)).all()} if ids else {}
+        manual_rows = [(found[i].place, found[i].country, found[i].content) for i in ids if i in found]
+        if not manual_rows:
+            raise HTTPException(status_code=400, detail="Select at least one picture from the Image Database first.")
+
     mapping = resolve_destination_mapping(db, itinerary.destination_country, itinerary.destination_cities)
     template_used = payload.template_override or mapping["pdf_template"]
     filename = build_itinerary_filename(
@@ -48,7 +58,20 @@ def generate_pdf(itinerary_id: int, payload: PDFGenerateRequest, db: Session = D
     # (Neon closes connections left idle inside an open transaction).
     itinerary_db_id = itinerary.id
     db.commit()
-    local_path = generate_itinerary_pdf(itinerary_dict=serialized, filename=filename, template_name=template_used)
+    if payload.photo_mode == "manual":
+        photo_dir = Path(tempfile.mkdtemp(prefix="manual_photos_"))
+        try:
+            manual = []
+            for n, (place, country, content) in enumerate(manual_rows):
+                path = photo_dir / f"{n:03d}.jpg"
+                path.write_bytes(content)
+                manual.append({"path": path, "place": place, "country": country})
+            local_path = generate_itinerary_pdf(itinerary_dict=serialized, filename=filename, template_name=template_used,
+                                                manual_photos=manual)
+        finally:
+            shutil.rmtree(photo_dir, ignore_errors=True)
+    else:
+        local_path = generate_itinerary_pdf(itinerary_dict=serialized, filename=filename, template_name=template_used)
     _store_pdf_copy(db, filename, itinerary_db_id, Path(local_path).read_bytes())
 
     return {

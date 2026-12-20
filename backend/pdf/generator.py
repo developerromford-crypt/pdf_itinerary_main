@@ -1302,13 +1302,74 @@ def _package_page(br, ctx, st) -> List[Flowable]:
 
 # --- Photo plan for the brochure ---------------------------------------------
 
+def _manual_photos(manual: List[Dict[str, Any]], days: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """Photos picked by staff from the Image Database ("Manually"): only these pictures are used, nothing is looked up.
+
+    manual: [{"path": Path, "place": str, "country": str}] in the order staff selected them.
+    The first picture is the cover. Each day banner gets the picture whose place is named in that day's text; pictures
+    that match no day are handed out in the order selected (so picking Austria first, then Germany, follows the trip).
+    """
+    numbers = [int(d.get("day_number") or i + 1) for i, d in enumerate(days)]
+    items = [dict(m, caption=(m.get("place") or m.get("country") or "").strip()) for m in manual]
+    if not items:
+        return {"cover": None, "hero": None, "days": {n: [] for n in numbers}, "credits": [], "manual": True}
+
+    def day_text(day: Dict[str, Any]) -> str:
+        return " ".join([_day_text(day), day.get("origin_city") or "", day.get("route_summary") or ""])
+
+    def score(item: Dict[str, Any], day: Dict[str, Any]) -> int:
+        text, place = day_text(day), item.get("place") or ""
+        points = 0
+        if place:
+            points += 3 if photo_lookup.mentions([place], text) else sum(1 for w in _subject_terms(place) if photo_lookup.mentions([w], text))
+        if item.get("country") and photo_lookup.mentions([item["country"]], text):
+            points += 1
+        return points
+
+    def assign(slot: Dict[int, int], free_days: List[int], free_items: List[int]) -> None:
+        """Best place-name matches first, then whatever is left in the order selected."""
+        pairs = sorted(((score(items[i], days[d]), -i, -d) for i in free_items for d in free_days), reverse=True)
+        taken_items: set = set()
+        for pts, neg_i, neg_d in pairs:
+            i, d = -neg_i, -neg_d
+            if pts > 0 and i not in taken_items and d not in slot:
+                slot[d] = i
+                taken_items.add(i)
+        rest = [i for i in free_items if i not in taken_items]
+        for d in free_days:
+            if d not in slot and rest:
+                slot[d] = rest.pop(0)
+
+    cover_index = 0
+    # With more pictures than days the cover keeps its own picture; otherwise it may repeat as a day photo.
+    pool = list(range(len(items))) if len(items) <= len(days) else list(range(1, len(items)))
+    banner: Dict[int, int] = {}
+    assign(banner, list(range(len(days))), pool)
+    used = set(banner.values())
+    spare = [i for i in range(len(items)) if i not in used and i != cover_index]
+    second: Dict[int, int] = {}
+    assign(second, list(range(len(days))), spare)
+    leftover = [i for i in spare if i not in second.values()]
+    hero_index = leftover[0] if leftover else next((i for i in range(len(items)) if i != cover_index), cover_index)
+
+    out_days: Dict[int, List[Tuple[Path, str]]] = {}
+    for d, number in enumerate(numbers):
+        out_days[number] = [(Path(items[i]["path"]), items[i]["caption"]) for i in (banner.get(d), second.get(d)) if i is not None]
+    return {"cover": Path(items[cover_index]["path"]), "hero": Path(items[hero_index]["path"]), "days": out_days,
+            "credits": [], "manual": True}
+
+
 def _plan_photos(br: Dict[str, Any], photos: Dict[str, Any]) -> Dict[str, Any]:
     """Small photos per day (the day's second photo, then 'Coming next' / journey memories), photo-spot and package photos."""
     day_photos = photos["days"]
     numbers = [d["number"] for d in br["days"]]
     by_number = {d["number"]: d for d in br["days"]}
 
+    manual = bool(photos.get("manual"))
+
     def caption_for(number: int, slot: int, fallback: str) -> str:
+        if manual:  # the picture's own place name, not the AI's idea of the photo
+            return fallback
         d = by_number.get(number) or {}
         if len(d.get("captions") or []) > slot:
             return d["captions"][slot]
@@ -1325,7 +1386,8 @@ def _plan_photos(br: Dict[str, Any], photos: Dict[str, Any]) -> Dict[str, Any]:
             row.append((own[0][0], caption_for(number, 0, own[0][1])))
         if i + 1 < len(numbers) and day_photos.get(numbers[i + 1]):
             nxt = numbers[i + 1]
-            row.append((day_photos[nxt][0][0], f"Coming next: {caption_for(nxt, 0, by_number[nxt]['title'].title())}"))
+            row.append((day_photos[nxt][0][0], "Coming next: " + (
+                day_photos[nxt][0][1] if manual and day_photos[nxt][0][1] else caption_for(nxt, 0, by_number[nxt]["title"].title()))))
         elif i == len(numbers) - 1:  # journey memories only on the last day, as in the reference brochures
             earlier = next((day_photos[n][0] for n in numbers[: max(i, 1)] if day_photos.get(n)), None) or (
                 (photos["cover"], br["trip_name"].title()) if photos.get("cover") else None)
@@ -1364,8 +1426,11 @@ def generate_itinerary_pdf(
     filename: str,
     template_name: str = "other",
     online_photos: Optional[bool] = None,
+    manual_photos: Optional[List[Dict[str, Any]]] = None,
 ) -> Path:
-    """Generate the branded, customer-facing Romford Holidays itinerary PDF (reference brochure pattern)."""
+    """Generate the branded, customer-facing Romford Holidays itinerary PDF (reference brochure pattern).
+
+    manual_photos: pictures staff picked in the Image Database. When given, only these are used (no photo lookup)."""
     output_path = PDF_STORAGE_DIR / filename
     contact = CONTACTS[style_for_template(template_name)]
     online = settings.PDF_ONLINE_IMAGES if online_photos is None else online_photos
@@ -1375,7 +1440,10 @@ def generate_itinerary_pdf(
     br = build_brochure(itinerary_dict, template_name)
 
     hints = dict(version.get("photo_queries") or {})
-    photos = _collect_photos(br["country"], br["cities"], days, online, br["title"], hints)
+    if manual_photos is not None:
+        photos = _manual_photos(manual_photos, days)
+    else:
+        photos = _collect_photos(br["country"], br["cities"], days, online, br["title"], hints)
     plan = _plan_photos(br, photos)
     ctx = {
         "hero": photos["hero"], "day_photos": photos["days"], "credits": photos["credits"],

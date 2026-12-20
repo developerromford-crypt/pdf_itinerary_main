@@ -12,7 +12,7 @@ from sqlalchemy import text
 from backend.ai.gateway import seed_ai_providers
 from backend.config import FRONTEND_DIR, settings
 from backend.database import Base, SessionLocal, engine
-from backend.routers import ai_settings, chat, itineraries, pdf
+from backend.routers import ai_settings, chat, images, itineraries, pdf
 from backend.services.destinations import seed_destination_mappings
 
 
@@ -71,6 +71,7 @@ app.include_router(itineraries.router)
 app.include_router(chat.router)
 app.include_router(ai_settings.router)
 app.include_router(pdf.router)
+app.include_router(images.router)
 
 # Serve frontend static assets if present
 if FRONTEND_DIR.exists():

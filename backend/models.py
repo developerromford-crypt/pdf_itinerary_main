@@ -270,3 +270,25 @@ class AuditLog(Base):
     entity_id: Mapped[Optional[str]] = mapped_column(String(80), nullable=True)
     details: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+
+
+class ImageAsset(Base):
+    """A photo in the staff Image Database, filed by region folder and country (stored in the database itself,
+    so it is available on every server instance)."""
+
+    __tablename__ = "image_assets"
+    __table_args__ = (Index("ix_image_assets_region_country", "region", "country"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    region: Mapped[str] = mapped_column(String(40), nullable=False, index=True)  # EUROPE | ASIA | ...
+    country: Mapped[str] = mapped_column(String(80), nullable=False, index=True)
+    place: Mapped[str] = mapped_column(String(160), default="")  # e.g. "Hallstatt" - also the PDF caption
+    source_url: Mapped[Optional[str]] = mapped_column(Text, nullable=True)  # where a pasted link came from
+    original_name: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
+    content_hash: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    content: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)  # JPEG, long side <= 1600 px
+    thumb: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)  # JPEG, long side <= 400 px
+    width: Mapped[int] = mapped_column(Integer, default=0)
+    height: Mapped[int] = mapped_column(Integer, default=0)
+    size_bytes: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
