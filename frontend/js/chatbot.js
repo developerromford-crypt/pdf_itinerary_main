@@ -440,12 +440,14 @@ async function generateChatPdf() {
     // 1. photos found automatically (AI)   2. Manually: pick pictures from the Image Database
     let destination = thread.pending_proposal ? thread.pending_proposal.destination_country : "";
     let days = thread.pending_proposal ? Number(thread.pending_proposal.num_days) || 0 : 0;
-    if (!destination && thread.itinerary_id) {
+    let canKeep = false;
+    if (thread.itinerary_id) {
       const itinerary = await API.get(`/api/itineraries/${thread.itinerary_id}`);
-      destination = itinerary.destination_country || "";
-      days = itinerary.num_days || 0;
+      destination = destination || itinerary.destination_country || "";
+      days = days || itinerary.num_days || 0;
+      canKeep = hasPictures(itinerary.active_version?.photo_plan);
     }
-    choice = await askPhotoSource({ destination, days });
+    choice = await askPhotoSource({ destination, days, canKeep });
   } catch (err) {
     showToast(err.message, true);
     return;
@@ -472,6 +474,7 @@ async function generateChatPdf() {
       <a class="btn btn-accent btn-sm" href="${res.download_url}">${icon("download", 14)}Download (${escapeHtml(res.filename)})</a>
     `;
     showToast("PDF generated!");
+    await openItineraryInEditor(res.itinerary_id); // the new PDF and its pictures are reviewed there
   } catch (err) {
     linksBox.innerHTML = "";
     showToast(err.message, true);

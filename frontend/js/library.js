@@ -104,6 +104,7 @@ async function loadItineraryList(params, heading) {
               <td><span class="badge">${escapeHtml(r.status)}</span></td>
               <td>
                 <button class="btn btn-primary btn-sm" onclick="openItineraryInEditor(${r.id})">Edit / PDF</button>
+                <button class="btn btn-outline btn-sm" data-pdfs-id="${r.id}" data-title="${escapeHtml(r.title)}">${icon("pdf", 14)}PDFs</button>
                 <button class="btn btn-outline btn-sm" onclick="openItineraryInChatbot(${r.id})">Chat</button>
                 <button class="btn btn-outline btn-sm btn-danger-outline" data-delete-id="${r.id}" data-title="${escapeHtml(r.title)}" title="Delete this itinerary">${icon("trash", 14)}Delete</button>
               </td>
@@ -130,6 +131,29 @@ function libraryHome() {
   loadFolders();
 }
 
+// Every PDF made for one itinerary (the editor shows only the newest).
+async function showItineraryPdfs(id, title) {
+  try {
+    const items = (await API.get(`/api/itineraries/${id}/pdfs`)).items;
+    const el = modalShell(`
+      <h3 style="margin-top:0;">PDFs: ${escapeHtml(title)}</h3>
+      ${items.length ? items.map((p, i) => `
+        <div class="pdf-row">
+          <span><b>${escapeHtml(p.filename)}</b><small>${escapeHtml(new Date(p.created_at).toLocaleString("en-GB"))}${i === 0 ? " · newest" : ""}</small></span>
+          <span>
+            <a class="btn btn-outline btn-sm" href="${p.preview_url}" target="_blank">Preview</a>
+            <a class="btn btn-accent btn-sm" href="${p.download_url}">Download</a>
+          </span>
+        </div>`).join("") : `<p class="lib-empty">No PDF has been made for this itinerary yet.</p>`}
+      <div style="text-align:right; margin-top:12px;"><button class="btn btn-outline btn-sm" data-cancel>Close</button></div>`);
+    el.addEventListener("click", (e) => {
+      if (e.target === el || e.target.closest("[data-cancel]")) el.remove();
+    });
+  } catch (err) {
+    showToast(err.message, true);
+  }
+}
+
 async function deleteItinerary(id, title) {
   const ok = confirm(
     `Delete "${title}" permanently?\n\nAll its versions and saved PDFs are removed and this cannot be undone.\n` +
@@ -141,6 +165,7 @@ async function deleteItinerary(id, title) {
     showToast("Itinerary deleted.");
     if (window.APP_STATE.activeItineraryId === id) {
       window.APP_STATE.activeItineraryId = null;
+      closeEditor();
       document.getElementById("editor-workspace").style.display = "none";
       document.getElementById("editor-empty").style.display = "block";
     }
@@ -163,6 +188,8 @@ document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("lib-results").addEventListener("click", (e) => {
     const folder = e.target.closest("[data-region]");
     if (folder) return openFolder(folder.dataset.region);
+    const pdfs = e.target.closest("[data-pdfs-id]");
+    if (pdfs) return showItineraryPdfs(Number(pdfs.dataset.pdfsId), pdfs.dataset.title);
     const btn = e.target.closest("[data-delete-id]");
     if (btn) deleteItinerary(Number(btn.dataset.deleteId), btn.dataset.title);
   });

@@ -447,11 +447,16 @@ function modalShell(inner, wide = false) {
 }
 
 /** Ask how the PDF photos should be chosen. Resolves {mode:"auto"} | {mode:"manual", imageIds:[...]} | null (cancelled). */
-function askPhotoSource({ destination = "", days = 0 } = {}) {
+function askPhotoSource({ destination = "", days = 0, canKeep = false } = {}) {
   return new Promise((resolve) => {
     const el = modalShell(`
       <h3 style="margin-top:0;">How should the PDF photos be chosen?</h3>
       <div class="photo-options">
+        ${canKeep ? `<button class="photo-option" data-choice="saved">
+          <span class="photo-option-icon">${icon("check", 22)}</span>
+          <b>Keep the editor pictures</b>
+          <span>Print the pictures you see (and replaced) in the Itinerary Editor.</span>
+        </button>` : ""}
         <button class="photo-option" data-choice="auto">
           <span class="photo-option-icon">${icon("refresh", 22)}</span>
           <b>1. Automatic photos (AI)</b>
@@ -469,11 +474,28 @@ function askPhotoSource({ destination = "", days = 0 } = {}) {
       if (e.target.closest("[data-cancel]")) return close(null);
       const choice = e.target.closest("[data-choice]");
       if (!choice) return;
-      if (choice.dataset.choice === "auto") return close({ mode: "auto" });
+      if (choice.dataset.choice !== "manual") return close({ mode: choice.dataset.choice });
       el.remove();
       resolve(await pickImagesForPdf(destination, days));
     });
   });
+}
+
+/** Shortcut buttons for the trip's countries in a picker; opens the first one. */
+async function showTripCountries(el, browser, destination) {
+  if (!destination) return;
+  try {
+    const found = (await API.get(`/api/images/match?text=${encodeURIComponent(destination)}`)).countries;
+    const chips = el.querySelector("[data-chips]");
+    chips.innerHTML = found.length
+      ? `<span>Trip countries:</span> ${found.map((c) => `<button type="button" class="pick-chip" data-goto="${escapeHtml(c.region)}|${escapeHtml(c.country)}">${escapeHtml(c.country)}</button>`).join("")}`
+      : "";
+    chips.onclick = (e) => {
+      const goto = e.target.closest("[data-goto]");
+      if (goto) browser.go(...goto.dataset.goto.split("|"));
+    };
+    if (found.length) browser.go(found[0].region, found[0].country);
+  } catch (err) { /* chips are only a shortcut */ }
 }
 
 /** Full-screen picker: choose pictures across several countries, then approve. Resolves {mode:"manual", imageIds} or null. */
@@ -510,16 +532,7 @@ function pickImagesForPdf(destination, days = 0) {
       </div>`, true);
 
     const browser = createImageBrowser(el.querySelector("[data-browser]"), { mode: "pick", selection });
-    browser.load().then(async () => {
-      if (!destination) return;
-      try {
-        const found = (await API.get(`/api/images/match?text=${encodeURIComponent(destination)}`)).countries;
-        el.querySelector("[data-chips]").innerHTML = found.length
-          ? `<span>Trip countries:</span> ${found.map((c) => `<button class="pick-chip" data-goto="${escapeHtml(c.region)}|${escapeHtml(c.country)}">${escapeHtml(c.country)}</button>`).join("")}`
-          : "";
-        if (found.length) browser.go(found[0].region, found[0].country);
-      } catch (err) { /* chips are only a shortcut */ }
-    });
+    browser.load().then(() => showTripCountries(el, browser, destination));
 
     function renderTray() {
       const need = days ? ` · this trip has ${days} days: choose ${days} or more so every day has a picture` : "";
@@ -542,8 +555,6 @@ function pickImagesForPdf(destination, days = 0) {
 
     el.addEventListener("click", (e) => {
       const t = e.target;
-      const goto = t.closest("[data-goto]");
-      if (goto) { const [region, country] = goto.dataset.goto.split("|"); return browser.go(region, country); }
       const mv = t.closest("[data-move]");
       if (mv) {
         const [dir, id] = mv.dataset.move.split("|").map(Number);
@@ -570,5 +581,5 @@ function pickImagesForPdf(destination, days = 0) {
 
 /** Body fields for POST /api/itineraries/{id}/pdf from the staff's choice. */
 function photoChoiceBody(choice) {
-  return choice.mode === "manual" ? { photo_mode: "manual", image_ids: choice.imageIds } : { photo_mode: "auto" };
+  return choice.mode === "manual" ? { photo_mode: "manual", image_ids: choice.imageIds } : { photo_mode: choice.mode };
 }

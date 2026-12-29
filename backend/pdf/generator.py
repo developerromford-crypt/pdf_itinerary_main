@@ -491,6 +491,7 @@ def _collect_photos(
     used: set = set()
     credits: List[str] = []
     captions: Dict[str, str] = {}
+    credit_of: Dict[str, str] = {}
 
     hints = hints or {}
     cover_hint = str(hints.get("cover") or "")
@@ -508,6 +509,8 @@ def _collect_photos(
         used.add(str(path))
         if caption:
             captions[str(path)] = caption
+        if credit:
+            credit_of[str(path)] = credit
         if credit and credit not in credits:
             credits.append(credit)
         return path
@@ -635,7 +638,7 @@ def _collect_photos(
         photos = [p for p in (day_main[number], day_second[number]) if p]
         days_out[number] = [(p, captions.get(str(p), "")) for p in photos]
 
-    return {"cover": cover, "hero": hero, "days": days_out, "credits": credits}
+    return {"cover": cover, "hero": hero, "days": days_out, "credits": credits, "credit_of": credit_of}
 
 
 # --- Brochure content (AI wording first, filled from the itinerary when missing) ---
@@ -1414,6 +1417,36 @@ def _plan_photos(br: Dict[str, Any], photos: Dict[str, Any]) -> Dict[str, Any]:
     return {"small": small, "spots": spot_photos, "package": package or photos.get("hero") or photos.get("cover")}
 
 
+# --- Picture slots ----------------------------------------------------------
+# Every place a picture is printed has a name ("cover", "day2.banner"...), so staff can see and replace each one
+# in the itinerary editor. A slot holds (path, caption, credit) or None (no picture there).
+
+def _picture_slots(br: Dict[str, Any], photos: Dict[str, Any], plan: Dict[str, Any],
+                   credit_of: Dict[str, str]) -> Dict[str, Optional[Tuple[Path, str, str]]]:
+    def slot(path: Optional[Path], caption: str = "") -> Optional[Tuple[Path, str, str]]:
+        return (path, caption, credit_of.get(str(path), "")) if path else None
+
+    def pair(row: List[Tuple[Path, str]], index: int) -> Optional[Tuple[Path, str, str]]:
+        return slot(*row[index]) if len(row) > index else None
+
+    slots = {"cover": slot(photos["cover"]), "hero": slot(photos["hero"]), "package": slot(plan["package"])}
+    if len(br["photo_spots"]) >= 2:
+        slots["spot1"], slots["spot2"] = pair(plan["spots"], 0), pair(plan["spots"], 1)
+    for day in br["days"]:
+        number = day["number"]
+        banner = photos["days"].get(number) or []
+        small = plan["small"].get(number) or []
+        slots[f"day{number}.banner"] = pair(banner, 0)
+        slots[f"day{number}.left"] = pair(small, 0)
+        slots[f"day{number}.right"] = pair(small, 1)
+    return slots
+
+
+def _needed_slots(days: List[Dict[str, Any]]) -> List[str]:
+    numbers = [int(d.get("day_number") or i + 1) for i, d in enumerate(days)]
+    return ["cover", "hero", "package"] + [f"day{n}.banner" for n in numbers]
+
+
 # --- Public API ------------------------------------------------------------
 
 def style_for_template(template_name: Optional[str]) -> str:
@@ -1421,20 +1454,15 @@ def style_for_template(template_name: Optional[str]) -> str:
     return "europe" if (template_name or "").lower() == "europe" else "thailand"
 
 
-def generate_itinerary_pdf(
+def resolve_picture_slots(
     itinerary_dict: Dict[str, Any],
-    filename: str,
     template_name: str = "other",
     online_photos: Optional[bool] = None,
     manual_photos: Optional[List[Dict[str, Any]]] = None,
-) -> Path:
-    """Generate the branded, customer-facing Romford Holidays itinerary PDF (reference brochure pattern).
-
-    manual_photos: pictures staff picked in the Image Database. When given, only these are used (no photo lookup)."""
-    output_path = PDF_STORAGE_DIR / filename
-    contact = CONTACTS[style_for_template(template_name)]
+    chosen_slots: Optional[Dict[str, Any]] = None,
+) -> Tuple[Dict[str, Any], Dict[str, Any]]:
+    """The brochure content and the picture for every slot, as the PDF will print them."""
     online = settings.PDF_ONLINE_IMAGES if online_photos is None else online_photos
-
     version = itinerary_dict.get("active_version") or {}
     days = version.get("days", []) or []
     br = build_brochure(itinerary_dict, template_name)
@@ -1443,11 +1471,50 @@ def generate_itinerary_pdf(
     if manual_photos is not None:
         photos = _manual_photos(manual_photos, days)
     else:
+        # Nothing to look up when staff already fixed every main picture
+        if chosen_slots and all(name in chosen_slots for name in _needed_slots(days)):
+            online = False
         photos = _collect_photos(br["country"], br["cities"], days, online, br["title"], hints)
     plan = _plan_photos(br, photos)
+    slots = _picture_slots(br, photos, plan, photos.get("credit_of", {}))
+    for name, value in (chosen_slots or {}).items():
+        if name in slots:
+            slots[name] = value
+    return br, slots
+
+
+def generate_itinerary_pdf(
+    itinerary_dict: Dict[str, Any],
+    filename: str,
+    template_name: str = "other",
+    online_photos: Optional[bool] = None,
+    manual_photos: Optional[List[Dict[str, Any]]] = None,
+    chosen_slots: Optional[Dict[str, Any]] = None,
+    used_slots: Optional[Dict[str, Any]] = None,
+) -> Path:
+    """Generate the branded, customer-facing Romford Holidays itinerary PDF (reference brochure pattern).
+
+    manual_photos: pictures staff picked in the Image Database. When given, only these are used (no photo lookup).
+    chosen_slots: {slot: (path, caption, credit) or None} fixed by staff; other slots are filled as usual.
+    used_slots: if given, is filled with the picture printed in every slot."""
+    output_path = PDF_STORAGE_DIR / filename
+    contact = CONTACTS[style_for_template(template_name)]
+    br, slots = resolve_picture_slots(itinerary_dict, template_name, online_photos, manual_photos, chosen_slots)
+    if used_slots is not None:
+        used_slots.update(slots)
+
+    def row(*names: str) -> List[Tuple[Path, str]]:
+        return [(slots[n][0], slots[n][1]) for n in names if slots.get(n)]
+
+    def one(name: str) -> Optional[Path]:
+        return slots[name][0] if slots.get(name) else None
+
+    numbers = [d["number"] for d in br["days"]]
+    credits = list(dict.fromkeys(v[2] for v in slots.values() if v and v[2]))
     ctx = {
-        "hero": photos["hero"], "day_photos": photos["days"], "credits": photos["credits"],
-        "small_photos": plan["small"], "spot_photos": plan["spots"], "package_photo": plan["package"],
+        "hero": one("hero"), "day_photos": {n: row(f"day{n}.banner") for n in numbers}, "credits": credits,
+        "small_photos": {n: row(f"day{n}.left", f"day{n}.right") for n in numbers},
+        "spot_photos": row("spot1", "spot2"), "package_photo": one("package"),
     }
 
     doc = BaseDocTemplate(
@@ -1459,7 +1526,7 @@ def generate_itinerary_pdf(
                        bottomPadding=0, id="body")
     doc.addPageTemplates([
         PageTemplate(id="Cover", frames=[cover_frame], onPage=partial(_draw_cover, data={
-            "brochure": br, "cover_photo": photos["cover"]})),
+            "brochure": br, "cover_photo": one("cover")})),
         PageTemplate(id="Interior", frames=[body_frame], onPage=partial(_draw_interior, data={
             "contact": contact, "header": br["header"]})),
     ])

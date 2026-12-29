@@ -272,6 +272,19 @@ class AuditLog(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
 
 
+class PdfPhoto(Base):
+    """A picture used (or chosen) for an itinerary's PDF, shown and replaceable in the itinerary editor."""
+
+    __tablename__ = "pdf_photos"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    itinerary_id: Mapped[int] = mapped_column(ForeignKey("itineraries.id"), nullable=False, index=True)
+    content_hash: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    content: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    thumb: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
 class ImageAsset(Base):
     """A photo in the staff Image Database, filed by region folder and country (stored in the database itself,
     so it is available on every server instance)."""

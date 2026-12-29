@@ -13,6 +13,7 @@ from backend.models import (
     ItineraryDay,
     ItineraryVersion,
     GeneratedPDF,
+    PdfPhoto,
     Transportation,
 )
 from backend.config import PDF_STORAGE_DIR
@@ -63,8 +64,45 @@ def _as_list(value: Any) -> List[str]:
     return []
 
 
-def _activity_titles(day: Dict[str, Any]) -> List[str]:
-    return [str(a.get("title") or "").strip().lower() for a in day.get("activities") or [] if isinstance(a, dict)]
+def _activity_titles(day: Dict[str, Any]) -> List[tuple]:
+    return [(str(a.get("title") or "").strip().lower(), str(a.get("description") or "").strip())
+            for a in day.get("activities") or [] if isinstance(a, dict)]
+
+
+def _previous_days(new_days: List[Dict[str, Any]], old_days: List[Dict[str, Any]]) -> Dict[int, Dict[str, Any]]:
+    """Which earlier day each new day was (by position in new_days): same title first (days can be moved), else same number."""
+    def title(d: Dict[str, Any]) -> str:
+        return str(d.get("title") or "").strip().lower()
+
+    old = [d for d in old_days if isinstance(d, dict)]
+    found: Dict[int, Dict[str, Any]] = {}
+    taken: set = set()
+    for same in (lambda a, b: title(a) == title(b) and a.get("day_number") == b.get("day_number"),
+                 lambda a, b: title(a) == title(b),
+                 lambda a, b: a.get("day_number") == b.get("day_number")):
+        for i, new in enumerate(new_days):
+            if i in found or not isinstance(new, dict):
+                continue
+            match = next((j for j, d in enumerate(old) if j not in taken and same(new, d)), None)
+            if match is not None:
+                found[i] = old[match]
+                taken.add(match)
+    return found
+
+
+def _carry_photo_plan(plan: Dict[str, Any], new_days: List[Dict[str, Any]], old_days: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """Keep the chosen pictures; a day's pictures follow that day (by title). Changed days get pictures again."""
+    out = {slot: v for slot, v in plan.items() if not slot.startswith("day")}
+    before = _previous_days(new_days, old_days)
+    for i, new in enumerate(new_days):
+        old = before.get(i)
+        if not old or str(old.get("title") or "").strip().lower() != str(new.get("title") or "").strip().lower():
+            continue
+        for part in ("banner", "left", "right"):
+            key = f"day{old.get('day_number')}.{part}"
+            if key in plan:
+                out[f"day{new.get('day_number')}.{part}"] = plan[key]
+    return out
 
 
 def carry_forward_extras(update_data: Dict[str, Any], previous: Optional[ItineraryVersion]) -> Dict[str, Any]:
@@ -79,27 +117,22 @@ def carry_forward_extras(update_data: Dict[str, Any], previous: Optional[Itinera
     for key in TRIP_EXTRA_KEYS:
         if not merged.get(key) and snap.get(key):
             merged[key] = snap[key]
-    old_days = _day_extras(snap)
-    old_raw = {}
-    for od in snap.get("days") or []:
-        try:
-            old_raw[int(od.get("day_number"))] = od
-        except (TypeError, ValueError, AttributeError):
-            continue
+    snap_days = snap.get("days") or []
+    if merged.get("photo_plan") is None and snap.get("photo_plan"):
+        merged["photo_plan"] = _carry_photo_plan(snap["photo_plan"], merged.get("days") or [], snap_days)
+    matches = _previous_days(merged.get("days") or [], snap_days)
     new_days = []
-    for d in merged.get("days") or []:
+    for i, d in enumerate(merged.get("days") or []):
         if isinstance(d, dict):
-            try:
-                number = int(d.get("day_number"))
-            except (TypeError, ValueError):
-                number = None
-            extras = dict(old_days.get(number, {}))
-            before = old_raw.get(number) or {}
+            before = matches.get(i) or {}
+            extras = {k: before[k] for k in DAY_EXTRA_KEYS if before.get(k)}
             # Brochure wording must follow the editor's changes: new activities -> new bullets, new route -> new figures.
             if _activity_titles(d) != _activity_titles(before) and "activities" in d:
                 extras.pop("activity_points", None)
             if (d.get("route_summary") or "") != (before.get("route_summary") or "") and "route_summary" in d:
                 extras.pop("distance", None)
+                extras.pop("driving_time", None)
+            if d.get("driving_hours") != before.get("driving_hours") and "driving_hours" in d:
                 extras.pop("driving_time", None)
             d = {**{k: v for k, v in extras.items() if not d.get(k)}, **d}
         new_days.append(d)
@@ -112,6 +145,7 @@ def serialize_version(version: ItineraryVersion) -> Dict[str, Any]:
     snap = _snapshot(version)
     day_extras = _day_extras(snap)
     return {
+        "photo_plan": snap.get("photo_plan") or {},
         "photo_queries": _photo_queries(version),
         "overview": snap.get("overview") or "",
         "trip_highlights": _as_list(snap.get("trip_highlights")),
@@ -541,6 +575,7 @@ def delete_itinerary(db: Session, itinerary_id: int) -> bool:
         except OSError:
             pass  # the stored copy is removed below either way
         db.delete(pdf)
+    db.query(PdfPhoto).filter(PdfPhoto.itinerary_id == itinerary_id).delete()
 
     db.add(AuditLog(
         actor="staff",

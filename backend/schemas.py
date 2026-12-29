@@ -105,6 +105,23 @@ class VersionUpdateRequest(BaseModel):
     days: List[DayPayload] = Field(default_factory=list)
     accommodations: List[AccommodationPayload] = Field(default_factory=list)
     transportations: List[TransportationPayload] = Field(default_factory=list)
+    # Pictures per PDF slot, as edited in the editor; None keeps the previous version's pictures
+    photo_plan: Optional[Dict[str, Optional["PhotoSlot"]]] = None
+
+
+class PhotoSlot(BaseModel):
+    photo_id: int
+    caption: str = ""
+    credit: str = ""
+
+
+class PhotoSourceRequest(BaseModel):
+    """A replacement picture: from the Image Database (image_id) or a pasted link (url)."""
+    image_id: Optional[int] = None
+    url: Optional[str] = None
+
+
+VersionUpdateRequest.model_rebuild()
 
 
 class ChatCreateThreadRequest(BaseModel):
@@ -148,6 +165,6 @@ class PDFGenerateRequest(BaseModel):
     version_number: Optional[int] = None
     template_override: Optional[str] = None
     # "auto": the app finds photos of the places itself. "manual": only the Image Database pictures in image_ids
-    # (in the order staff selected them) are used.
+    # (in the order staff selected them) are used. "saved": the pictures shown in the itinerary editor.
     photo_mode: str = "auto"
     image_ids: List[int] = []

@@ -12,6 +12,7 @@ function switchView(viewName) {
   if (btn) btn.classList.add("active");
 
   if (viewName === "dashboard") loadDashboard();
+  if (viewName === "editor" && !CURRENT_ITINERARY) openLatestPdfItinerary();
   if (viewName === "library") loadLibrary();
   if (viewName === "images") loadImageDatabase();
   if (viewName === "ai-settings") loadAISettings();
