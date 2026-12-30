@@ -70,6 +70,22 @@ _CAMERA_NAME = re.compile(
     re.IGNORECASE,
 )
 
+# Not holiday sights. A word the search itself asks for is allowed ("Great Ocean Road").
+_NOT_A_SIGHT = re.compile(
+    r"\b(list of|transport|transit|rail|railway|train|trains|station|road|roads|highway|expressway|motorway|airport"
+    r"|hotel|hostel|apartment|apartments|condominium|residential|housing|flats|office|hospital|school|university"
+    r"|line|komuter|metro|epitaph|relief|painting|manuscript|drawing|engraving|district|constituency|election)\b",
+    re.IGNORECASE,
+)
+# Words that only say what kind of sight it is: "Hofburg" is enough for "Hofburg Palace"
+_KIND_WORDS = {"palace", "castle", "temple", "cathedral", "church", "square", "museum", "national", "garden",
+               "gardens", "park", "observation", "deck"}
+# What a city's picture should look like (details such as a clock wall inside a mosque do not show the city)
+_SCENIC = re.compile(
+    r"\b(skyline|panorama|cityscape|view|views|aerial|old town|altstadt|waterfront|harbour|harbor|riverside)\b",
+    re.IGNORECASE,
+)
+
 _ALLOWED_LICENCE = re.compile(r"^(CC BY(-SA)?(\s\d\.\d)?|CC0|Public domain|PD)\b", re.IGNORECASE)
 
 
@@ -213,36 +229,67 @@ def _download(url: str, title: str) -> Optional[Path]:
     return target
 
 
-def _title_matches(title: str, subject: Sequence[str], place: Sequence[str]) -> bool:
+def _plain_words(text: str) -> str:
+    return re.sub(r"['\u2019]", "", normalize(text))
+
+
+def _is_sight(title: str, query: str) -> bool:
+    asked = _plain_words(query)
+    return all(mentions([hit.group(0)], asked) for hit in _NOT_A_SIGHT.finditer(title.replace("_", " ")))
+
+
+def _names_subject(title: str, subject: Sequence[str], place: Sequence[str], query: str) -> bool:
+    """The title is about the sight asked for, not merely sharing one word with it ("Batu" is not "Batu Caves")."""
+    title, query = _plain_words(title), _plain_words(query)
+    wanted = {_plain_words(term) for term in subject}
+    hits = {term for term in wanted if mentions([term], title)}
+    if not hits:
+        return False
+    if wanted <= _KIND_WORDS | {"tower"}:  # "KL Tower": "tower" alone would be any tower
+        words = query.split()
+        phrases = [f"{words[i - 1]} {w}" for i, w in enumerate(words) if i and w in wanted]
+        return mentions(phrases + [f"{p} {w}" for p in place for w in wanted], title)
+    return len(hits) >= min(2, len(wanted)) or wanted - hits <= _KIND_WORDS
+
+
+def _title_matches(title: str, subject: Sequence[str], place: Sequence[str], query: str = "") -> bool:
     """
-    Keep a search result only when its title is clearly about the requested thing:
-      * the place AND at least one subject word ("View from Rozafa Castle, Shkoder"), or
-      * at least two distinct subject words ("Wat Benchamabophit (Marble Temple)").
-    With no subject words, the place alone must be mentioned ("Budva, stari grad").
+    Keep a search result only when its title is clearly about the requested thing: the sight itself, or, for a
+    city, a scenic view of that city ("Vienna skyline", "Budva old town").
     """
-    subject_hits = {term for term in subject if mentions([term], title)}
-    place_hit = mentions(place, title) if place else False
-    if not subject:
-        return place_hit or not place
-    return (place_hit and len(subject_hits) >= 1) or len(subject_hits) >= 2
+    query = query or " ".join(list(subject) + list(place))
+    if not _is_sight(title, query):
+        return False
+    if subject:
+        return _names_subject(title, subject, place, query) and (not place or mentions(place, title) or len(subject) > 1)
+    return (mentions(place, title) if place else True) and bool(_SCENIC.search(title))
+
+
+def _tidy_title(title: str) -> str:
+    """A file name as a caption: "Federal-Territory-Mosque-05" -> "Federal Territory Mosque"."""
+    title = re.sub(r"[ _-]+\d{1,3}$", "", title)
+    return title.replace("-", " ") if title.count("-") > 1 and " - " not in title else title
 
 
 def _resolve_query(query: str, want: int, subject: Sequence[str], place: Sequence[str]) -> List[dict]:
     """Return up to `want` usable photo records for one query (live lookup)."""
     usable: List[dict] = []
     titles = [t for t in _search_commons(query)
-              if _title_matches(t.replace("File:", ""), subject, place) and not _UNWANTED_FILE.search(t.replace("_", " ")) and not _CAMERA_NAME.search(t.replace("File:", "").replace("_", " "))]
+              if _title_matches(t.replace("File:", ""), subject, place, query) and not _UNWANTED_FILE.search(t.replace("_", " ")) and not _CAMERA_NAME.search(t.replace("File:", "").replace("_", " "))]
     for page in _file_info(titles[:10]):
         info = (page.get("imageinfo") or [{}])[0]
         if info.get("mime", "") not in ("image/jpeg", "image/png"):
             continue
         if (info.get("thumbwidth") or 0) < MIN_WIDTH or not info.get("thumburl"):
             continue
+        if (info.get("thumbheight") or 0) > info["thumbwidth"]:
+            continue  # tall pictures are badly cut in the wide PDF frames
         meta = info.get("extmetadata") or {}
         licence = (meta.get("LicenseShortName") or {}).get("value", "")
         if not _is_allowed_licence(licence):
             continue
         title = page.get("title", "").replace("File:", "").rsplit(".", 1)[0].replace("_", " ")
+        title = _tidy_title(title)
         file_path = _download(info["thumburl"], page["title"])
         if not file_path or not is_colour_photo(file_path):
             continue  # old black-and-white pictures look dull in a holiday brochure
@@ -291,9 +338,14 @@ def _wikipedia_lead_photo(query: str, place: Sequence[str], subject: Sequence[st
         name = page.get("pageimage")
         if not name or _UNWANTED_FILE.search(name.replace("_", " ")) or _CAMERA_NAME.search(name.replace("_", " ")):
             continue
-        about = f"{page.get('title', '')} {name.replace('_', ' ')}"
-        if (subject or place) and not mentions(list(subject) + list(place), about):
-            continue  # e.g. a snake article found for "Rhone valley vineyards": not a picture of the place
+        article, file_words = page.get("title", ""), name.replace("_", " ")
+        if not (_is_sight(article, query) and _is_sight(file_words, query)) or _UNWANTED_FILE.search(article):
+            continue
+        if subject:
+            if not _names_subject(f"{article} {file_words}", subject, place, query):
+                continue  # e.g. the district "Batu" found for "Batu Caves"
+        elif place and _plain_words(re.split(r"\s*[(,]", article)[0]) not in {_plain_words(p) for p in place}:
+            continue  # a city's picture comes from the city's own article
         for info_page in _file_info([f"File:{name}"], api=WIKIPEDIA_API):
             info = (info_page.get("imageinfo") or [{}])[0]
             if info.get("mime", "") not in ("image/jpeg", "image/png"):
@@ -336,7 +388,7 @@ def _lookup(query: str, want: int, subject: Sequence[str], place: Sequence[str])
 
 def _cache_key(query: str, subject: Sequence[str], place: Sequence[str], want: int) -> str:
     return "|".join([
-        "v10",  # v10: places only (no animals, objects, interiors, people or aircraft); earlier cached picks are looked up again
+        "v13",  # v13: the sight itself or the city's own view (no airports, hotels, transport); old picks are looked up again
         query.strip().lower(),
         ",".join(sorted(normalize(t) for t in subject)),
         ",".join(sorted(normalize(t) for t in place)),

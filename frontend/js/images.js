@@ -259,6 +259,12 @@ function createImageBrowser(root, opts = {}) {
     return render();
   }
 
+  function search() {
+    st.q = $("[data-q]").value.trim();
+    if (st.q) st.region = st.country = null;
+    return render();
+  }
+
   // ---- adding pictures ----
   function log(line, cls = "") {
     const box = $("[data-log]");
@@ -338,8 +344,7 @@ function createImageBrowser(root, opts = {}) {
     const country = t.closest("[data-country]");
     if (country) return go(st.region, country.dataset.country);
     if (t.closest("[data-search]")) {
-      st.q = $("[data-q]").value.trim();
-      return render();
+      return search();
     }
     if (t.closest("[data-more]")) {
       try {
@@ -393,8 +398,7 @@ function createImageBrowser(root, opts = {}) {
   });
   root.addEventListener("keydown", (e) => {
     if (e.key === "Enter" && e.target.matches("[data-q]")) {
-      st.q = e.target.value.trim();
-      render();
+      search();
     }
   });
   root.addEventListener("change", (e) => {
@@ -444,6 +448,41 @@ function modalShell(inner, wide = false) {
   el.innerHTML = `<div class="modal ${wide ? "modal-wide" : ""}" role="dialog" aria-modal="true">${inner}</div>`;
   document.body.appendChild(el);
   return el;
+}
+
+/** A Yes / No question. Resolves true only for Yes. */
+function askYesNo(question, yes = "Yes, save", no = "No") {
+  return new Promise((resolve) => {
+    const el = modalShell(`
+      <h3 style="margin-top:0;">${escapeHtml(question)}</h3>
+      <div class="pick-foot">
+        <button type="button" class="btn btn-outline" data-answer="no">${no}</button>
+        <button type="button" class="btn btn-accent" data-answer="yes">${yes}</button>
+      </div>`);
+    el.addEventListener("click", (e) => {
+      const answer = e.target.closest("[data-answer]")?.dataset.answer;
+      if (!answer) return;
+      e.stopPropagation();
+      el.remove();
+      resolve(answer === "yes");
+    });
+  });
+}
+
+/** After a PDF is made: offer to keep its new pictures in the Image Database. Nothing is saved on "No". */
+async function offerToSavePictures(itineraryId, versionNumber = null) {
+  const url = `/api/itineraries/${itineraryId}/photos/save-to-database?` +
+    (versionNumber ? `version_number=${versionNumber}&` : "");
+  try {
+    const { count } = await API.post(`${url}dry_run=true`, {});
+    if (!count) return;
+    const what = count === 1 ? "1 new picture" : `${count} new pictures`;
+    if (!(await askYesNo(`Save ${what} from this PDF in the Image Database?`))) return;
+    const saved = await API.post(url, {});
+    showToast(`${saved.count} saved in the Image Database.`);
+  } catch (err) {
+    showToast(`The PDF is ready, but its pictures were not saved: ${err.message}`, true);
+  }
 }
 
 /** Ask how the PDF photos should be chosen. Resolves {mode:"auto"} | {mode:"manual", imageIds:[...]} | null (cancelled). */

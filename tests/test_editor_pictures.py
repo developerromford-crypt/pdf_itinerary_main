@@ -102,3 +102,38 @@ def test_empty_slots_are_filled_for_the_editor_without_replacing_chosen_ones(cli
     assert filled.get("cover") is None or client.get(f"/api/pdf/photos/{filled['cover']['photo_id']}/thumb").status_code == 200
     assert plan_of(client, iid) == filled
     assert cover["photo_id"]
+
+
+def test_pdf_pictures_are_filed_in_the_image_database_only_when_asked(client):
+    itinerary = make_itinerary(client)
+    iid = itinerary["id"]
+    before = client.get("/api/images?limit=200").json()["total"]
+    new = client.post(f"/api/itineraries/{iid}/photos/upload",
+                      files={"file": ("n.png", picture((90, 10, 140)), "image/png")}).json()["photo_id"]
+    plan = {"cover": {"photo_id": new, "caption": "Hallstatt Lakeside", "credit": ""}}
+    client.post(f"/api/itineraries/{iid}/versions", json=version_body(itinerary, photo_plan=plan))
+    assert client.post(f"/api/itineraries/{iid}/pdf", json={"photo_mode": "saved"}).status_code == 200
+    url = f"/api/itineraries/{iid}/photos/save-to-database"
+    assert client.get("/api/images?limit=200").json()["total"] == before  # making a PDF saves nothing by itself
+    count = client.post(f"{url}?dry_run=true").json()["count"]
+    assert count >= 1 and client.get("/api/images?limit=200").json()["total"] == before  # asking saves nothing
+    assert client.post(url).json()["count"] == count
+    found = client.get("/api/images?q=hallstatt lakeside").json()["items"]
+    assert len(found) == 1 and found[0]["country"] == "Austria"
+    total = client.get("/api/images?limit=200").json()["total"]
+    assert total == before + count
+    assert client.post(url).json()["count"] == 0
+    assert client.get("/api/images?limit=200").json()["total"] == total
+
+
+def test_picture_added_in_the_editor_is_filed_under_the_typed_name(client):
+    iid = make_itinerary(client)["id"]
+    new = client.post(f"/api/itineraries/{iid}/photos/upload",
+                      files={"file": ("n.png", picture((5, 140, 140)), "image/png")}).json()["photo_id"]
+    url = f"/api/itineraries/{iid}/photos/{new}/keep"
+    first = client.post(url, json={"name": ""}).json()
+    assert first == {"saved": True, "duplicate": False, "country": "Austria"}
+    # typing the name later renames the same picture instead of adding it twice
+    assert client.post(url, json={"name": "Gosau Mirror Lake"}).json()["duplicate"] is True
+    assert len(client.get("/api/images?q=gosau mirror").json()["items"]) == 1
+    assert client.post(f"/api/itineraries/{iid}/photos/999999/keep", json={}).status_code == 404

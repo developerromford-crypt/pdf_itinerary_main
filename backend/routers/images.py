@@ -1,5 +1,5 @@
 """Image Database: region folders -> countries -> pictures that staff add (uploads or pasted links)."""
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import Response

@@ -1,4 +1,4 @@
-from typing import Any, Dict, List, Optional
+from typing import Dict, List, Optional
 from pydantic import BaseModel, Field
 
 
@@ -119,6 +119,11 @@ class PhotoSourceRequest(BaseModel):
     """A replacement picture: from the Image Database (image_id) or a pasted link (url)."""
     image_id: Optional[int] = None
     url: Optional[str] = None
+
+
+class PhotoKeepRequest(BaseModel):
+    """Optional place name under which an added picture is filed in the Image Database."""
+    name: str = ""
 
 
 VersionUpdateRequest.model_rebuild()

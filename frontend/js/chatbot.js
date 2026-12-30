@@ -475,6 +475,7 @@ async function generateChatPdf() {
     `;
     showToast("PDF generated!");
     await openItineraryInEditor(res.itinerary_id); // the new PDF and its pictures are reviewed there
+    await offerToSavePictures(res.itinerary_id);
   } catch (err) {
     linksBox.innerHTML = "";
     showToast(err.message, true);

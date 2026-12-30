@@ -799,3 +799,6 @@ th {
 .rep-modal .imgdb-mark { display: none; }
 .rep-modal .imgdb-pick.selected .imgdb-mark { display: flex; font-size: 0; }
 .rep-modal .imgdb-pick.selected .imgdb-mark::after { content: "\2713"; font-size: 0.9rem; }
+
+.ed-regen { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.ed-regen span { color: var(--muted); font-size: 0.85rem; }

@@ -31,7 +31,7 @@ def test_reference_brochure_sections_in_order():
             for text in (f"DAY 0{n}", "ROUTE", "APPROX. DISTANCE", "DRIVING TIME", f"YOUR DAY {n} ACTIVITIES",
                          "OVERNIGHT", "MEALS", "EURO DRIVE / ADRIATIC BAYS & HERITAGE"):
                 assert text in page, (n, text)
-        assert "Coming next:" in rest[0] and "Rozafa Castle, Shkoder" in rest[0]
+        assert "Coming next:" not in rest[0]  # the two bottom pictures are printed large, without captions
         assert "Departure - no overnight stay" in rest[4]
         assert "Travel note: Sveti Stefan is viewed from the mainland" in rest[2]
         glance, photos, package = rest[5:]

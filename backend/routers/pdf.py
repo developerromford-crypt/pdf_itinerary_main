@@ -10,8 +10,8 @@ from sqlalchemy.orm import Session, defer
 from backend.config import PDF_STORAGE_DIR
 from backend.database import get_db
 from backend.models import GeneratedPDF, ImageAsset, Itinerary, ItineraryVersion, PdfPhoto
-from backend.pdf.generator import REGIONAL_THEMES, generate_itinerary_pdf, resolve_picture_slots
-from backend.schemas import PDFGenerateRequest, PhotoSourceRequest
+from backend.pdf.generator import REGIONAL_THEMES, build_brochure, generate_itinerary_pdf, resolve_picture_slots
+from backend.schemas import PDFGenerateRequest, PhotoKeepRequest, PhotoSourceRequest
 from backend.services import image_library as lib
 from backend.services import pdf_photos
 from backend.services.destinations import build_itinerary_filename, resolve_destination_mapping
@@ -194,6 +194,28 @@ def fill_photos(itinerary_id: int, version_number: Optional[int] = None, db: Ses
     return {"photo_plan": plan}
 
 
+@router.post("/itineraries/{itinerary_id}/photos/save-to-database")
+def save_pdf_photos(itinerary_id: int, version_number: Optional[int] = None, dry_run: bool = False,
+                    db: Session = Depends(get_db)):
+    """File the PDF's pictures in the Image Database, once staff said yes. dry_run only counts the new ones."""
+    itinerary = get_itinerary_by_id(db, itinerary_id)
+    if not itinerary:
+        raise HTTPException(status_code=404, detail="Itinerary not found")
+    serialized = serialize_itinerary(itinerary, version_number=version_number)
+    active = serialized.get("active_version")
+    if not active:
+        raise HTTPException(status_code=400, detail="No version available for this itinerary")
+    template = resolve_destination_mapping(db, itinerary.destination_country, itinerary.destination_cities)["pdf_template"]
+    photo_dir = Path(tempfile.mkdtemp(prefix="pdf_photos_"))
+    try:
+        slots, _known = pdf_photos.load_chosen(db, itinerary.id, active["photo_plan"], photo_dir)
+        count = pdf_photos.add_to_image_database(db, build_brochure(serialized, template), slots,
+                                                 serialized.get("destination_country") or "", save=not dry_run)
+    finally:
+        shutil.rmtree(photo_dir, ignore_errors=True)
+    return {"count": count}
+
+
 @router.post("/itineraries/{itinerary_id}/photos/upload")
 def upload_photo(itinerary_id: int, file: UploadFile = File(...), db: Session = Depends(get_db)):
     _itinerary_or_404(db, itinerary_id)
@@ -201,6 +223,16 @@ def upload_photo(itinerary_id: int, file: UploadFile = File(...), db: Session = 
     if len(raw) > 25 * 1024 * 1024:
         raise HTTPException(status_code=400, detail="That picture is larger than 25 MB.")
     return _save_photo(db, itinerary_id, raw)
+
+
+@router.post("/itineraries/{itinerary_id}/photos/{photo_id}/keep")
+def keep_photo(itinerary_id: int, photo_id: int, payload: PhotoKeepRequest, db: Session = Depends(get_db)):
+    """Save a picture staff added to this itinerary in the Image Database too, so it can be searched and reused."""
+    destination = db.query(Itinerary.destination_country).filter(Itinerary.id == itinerary_id).scalar()
+    content = db.query(PdfPhoto.content).filter(PdfPhoto.id == photo_id, PdfPhoto.itinerary_id == itinerary_id).scalar()
+    if content is None:
+        raise HTTPException(status_code=404, detail="Picture not found")
+    return pdf_photos.keep_in_image_database(db, content, payload.name, destination or "")
 
 
 @router.get("/pdf/photos/{photo_id}/thumb")

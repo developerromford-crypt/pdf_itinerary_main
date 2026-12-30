@@ -8,7 +8,7 @@ Every PDF follows the Romford brochure pattern taken from the reference brochure
                       country pills, three stats, summary, "Designed by Romford Holidays", route line
   2. Tour highlights  headline, intro, wide photo, four icon highlights (label, places, one sentence)
   3. One page a day   photo banner with DAY tag and title, route stepper, navy ROUTE / DISTANCE / DRIVING TIME bar,
-                      "YOUR DAY n ACTIVITIES" bullets, OVERNIGHT / MEALS box, travel note, two captioned photos
+                      "YOUR DAY n ACTIVITIES" bullets, OVERNIGHT / MEALS box, travel note, two large edge-to-edge photos
   4. Journey at a glance   day / route / overnight rows, then short notes (hotels & meals, the journey, options)
   5. Best locations for photography   two photos and four photo spots
   6. Package inclusions & exclusions  wide photo, two columns, booking terms, photo sources
@@ -27,7 +27,7 @@ Internal staff notes (internal_notes, day internal_notes) are never rendered.
 
 import json
 import logging
-import math
+
 import re
 from functools import partial
 from pathlib import Path
@@ -112,9 +112,9 @@ W, H = A4
 MARGIN = 10 * mm
 CONTENT_W = W - 2 * MARGIN
 BODY_TOP = 18 * mm      # page top to the first line of content (just under the logo)
-BODY_BOTTOM = 14 * mm   # page bottom to the last line of content (just above the footer bar)
+BODY_BOTTOM = 17 * mm   # page bottom to the last line of content (just above the footer bar)
 BODY_H = H - BODY_TOP - BODY_BOTTOM
-FOOTER_H = 11.5 * mm
+FOOTER_H = 15 * mm
 
 
 # --- Fonts (Anton headings, Poppins text, as in the reference brochure) -----
@@ -228,22 +228,54 @@ def _wrap_title(text: str, font: str, size: float, max_width: float) -> List[str
     return _wrap_words(text, font, size, max_width)
 
 
+def _footer_icon(c, kind: str, x: float, y: float) -> None:
+    """Small white globe / phone / envelope before a contact line; (x, y) is its lower left corner."""
+    s = 2.7 * mm
+    c.saveState()
+    c.setStrokeColor(WHITE)
+    c.setFillColor(WHITE)
+    c.setLineWidth(0.6)
+    if kind == "web":
+        c.circle(x + s / 2, y + s / 2, s / 2, stroke=1, fill=0)
+        c.ellipse(x + s * 0.28, y, x + s * 0.72, y + s, stroke=1, fill=0)
+        c.line(x, y + s / 2, x + s, y + s / 2)
+    elif kind == "phone":
+        c.setLineCap(1)
+        c.setLineWidth(1.5)
+        p = c.beginPath()
+        p.moveTo(x + s * 0.2, y + s * 0.9)
+        p.curveTo(x, y + s * 0.4, x + s * 0.4, y, x + s * 0.9, y + s * 0.2)
+        c.drawPath(p, stroke=1, fill=0)
+    else:
+        c.rect(x, y + s * 0.12, s * 1.2, s * 0.76, stroke=1, fill=0)
+        c.line(x, y + s * 0.88, x + s * 0.6, y + s * 0.45)
+        c.line(x + s * 0.6, y + s * 0.45, x + s * 1.2, y + s * 0.88)
+    c.restoreState()
+
+
 def _draw_footer(c, page_no: int, contact: Dict[str, Any]) -> None:
     c.saveState()
     c.setFillColor(NAVY)
     c.rect(0, 0, W, FOOTER_H, stroke=0, fill=1)
-    c.setFillColor(WHITE)
-    top = FOOTER_H - 4.6 * mm
-    c.setFont(BOLD, 7)
-    c.drawString(MARGIN + 0.5 * mm, top, contact["website"])
-    c.setFont(TEXT, 6.8)
-    c.drawString(MARGIN + 0.5 * mm + 0.338 * CONTENT_W, top, contact["phone"])
-    c.drawString(MARGIN + 0.5 * mm + 0.62 * CONTENT_W, top, contact["email"])
+    top = FOOTER_H - 5.8 * mm
+    for kind, x, text, font in (("web", MARGIN, contact["website"], BOLD),
+                                ("phone", MARGIN + 0.355 * CONTENT_W, contact["phone"], BOLD),
+                                ("mail", MARGIN + 0.63 * CONTENT_W, contact["email"], TEXT)):
+        _footer_icon(c, kind, x, top - 0.4 * mm)
+        c.setFillColor(WHITE)
+        c.setFont(font, 7.2)
+        c.drawString(x + 5 * mm, top, text)
+    c.setStrokeColor(WHITE)
+    c.setLineWidth(0.5)
+    c.setStrokeAlpha(0.45)
+    for x in (MARGIN + 0.325 * CONTENT_W, MARGIN + 0.6 * CONTENT_W):
+        c.line(x, 2.6 * mm, x, FOOTER_H - 2.6 * mm)
+    c.setStrokeAlpha(1)
     if contact.get("office"):
-        c.setFont(TEXT, 5.6)
-        c.drawString(MARGIN + 0.5 * mm, 2.4 * mm, contact["office"])
-    c.setFont(TEXT, 7)
-    c.drawRightString(W - MARGIN - 1 * mm, 3.6 * mm, f"{page_no:02d}")
+        c.setFont(TEXT, 6)
+        c.drawString(MARGIN, 3.4 * mm, contact["office"])
+    c.setFont(BOLD, 7.6)
+    c.drawRightString(W - MARGIN, 5 * mm, f"{page_no:02d}")
     c.restoreState()
 
 
@@ -265,7 +297,7 @@ class CroppedImage(Flowable):
 
 
 class DayBanner(Flowable):
-    """Day photo with a red DAY tag (top left) and a translucent navy title band (bottom)."""
+    """Edge-to-edge day photo with a red DAY tag (top left) and a translucent navy title band (bottom)."""
 
     def __init__(self, path: Optional[Path], width: float, height: float, tag: str, title: str):
         super().__init__()
@@ -273,7 +305,9 @@ class DayBanner(Flowable):
 
     def draw(self):
         c = self.canv
-        w, h = self.width, self.height
+        w, h = W, self.height
+        c.saveState()
+        c.translate(-MARGIN, 0)  # out to the paper's edges
         if self.path:
             _draw_cover_image(c, self.path, 0, 0, w, h)
         else:
@@ -285,16 +319,51 @@ class DayBanner(Flowable):
         c.setFillAlpha(0.82)
         c.rect(0, 0, w, band, stroke=0, fill=1)
         c.restoreState()
-        size = _fit_size(self.title, DISPLAY, 24, w - 10 * mm, min_size=13)
+        size = _fit_size(self.title, DISPLAY, 27, w - 2 * 7 * mm, min_size=13)
         c.setFillColor(WHITE)
         c.setFont(DISPLAY, size)
-        c.drawString(4.8 * mm, band / 2 - size * 0.36, self.title)
-        tag_w, tag_h = 26 * mm, 8.5 * mm
+        c.drawString(7 * mm, band / 2 - size * 0.36, self.title)
+        tag_w, tag_h = 29 * mm, 9.5 * mm
         c.setFillColor(ORANGE)
-        c.rect(5.5 * mm, h - 5.8 * mm - tag_h, tag_w, tag_h, stroke=0, fill=1)
+        c.rect(7 * mm, h - 5.8 * mm - tag_h, tag_w, tag_h, stroke=0, fill=1)
         c.setFillColor(WHITE)
-        c.setFont(DISPLAY, 9.5)
-        c.drawString(5.5 * mm + 3.6 * mm, h - 5.8 * mm - tag_h / 2 - 3.3, self.tag)
+        c.setFont(DISPLAY, 11)
+        c.drawString(7 * mm + 3.6 * mm, h - 5.8 * mm - tag_h / 2 - 3.8, self.tag)
+        c.restoreState()
+
+
+class DayPhotos(Flowable):
+    """Two large photos across the whole page width, split by a slanted white line, resting on the footer."""
+
+    DROP = BODY_BOTTOM - FOOTER_H  # how far below the text frame the pictures reach
+
+    def __init__(self, paths: List[Path], photo_height: float):
+        super().__init__()
+        self.paths, self.photo_height = paths, photo_height
+        self.width, self.height = CONTENT_W, photo_height - self.DROP
+
+    def draw(self):
+        c, h = self.canv, self.photo_height
+        c.saveState()
+        c.translate(-MARGIN, -self.DROP)
+        if len(self.paths) == 1:
+            _draw_cover_image(c, self.paths[0], 0, 0, W, h)
+        else:
+            low, high, gap = 0.47 * W, 0.56 * W, 2.2 * mm
+            for path, corners, x, width in (
+                (self.paths[0], [(0, 0), (low, 0), (high, h), (0, h)], 0, high),
+                (self.paths[1], [(low + gap, 0), (W, 0), (W, h), (high + gap, h)], low + gap, W - low - gap),
+            ):
+                c.saveState()
+                clip = c.beginPath()
+                clip.moveTo(*corners[0])
+                for point in corners[1:]:
+                    clip.lineTo(*point)
+                clip.close()
+                c.clipPath(clip, stroke=0, fill=0)
+                _draw_cover_image(c, path, x, 0, width, h)
+                c.restoreState()
+        c.restoreState()
 
 
 class RouteStepper(Flowable):
@@ -462,6 +531,19 @@ def _subject_terms(text: str) -> List[str]:
     return [w for w in words if len(w) >= 4 and w not in _GENERIC_WORDS]
 
 
+# Travel arrangements, not sights: nothing is searched for these (a day falls back to a photo of its city).
+_LOGISTICS = re.compile(
+    r"\b(airport|klia|flight|hotel|hostel|transfer|check[ -]?(?:in|out)|arrival|arrive|departure|depart"
+    r"|pick[ -]?up|drop[ -]?off|station|breakfast|lunch|dinner)\b",
+    re.IGNORECASE,
+)
+
+
+def _city_name(city: str) -> str:
+    """'Vienna Airport' -> 'Vienna': pictures show the city, not its airport."""
+    return re.sub(r"\s*\b(international\s+)?(airport|station)\b.*$", "", city or "", flags=re.IGNORECASE).strip()
+
+
 def _day_text(day: Dict[str, Any]) -> str:
     parts = [day.get("title") or "", day.get("destination_city") or ""]
     parts += [a.get("title") or "" for a in day.get("activities") or []]
@@ -499,6 +581,8 @@ def _collect_photos(
     day_hints2 = {int(k): str(v) for k, v in (hints.get("days2") or {}).items() if v}
 
     def hint_request(hint: str, places: List[str]) -> Optional[Tuple[str, List[str], List[str]]]:
+        if _LOGISTICS.search(hint):
+            return None
         place_words = set(_subject_terms(" ".join(places)))
         subject = [w for w in _subject_terms(hint) if w not in place_words]
         return (hint, subject, places) if hint.strip() else None
@@ -543,44 +627,44 @@ def _collect_photos(
 
     # Pass 2: online lookups for the slots still empty
     if online:
+        cities = list(dict.fromkeys(c for c in (_city_name(c) for c in cities) if c))
         base_city = cities[0] if cities else country
         last_city = cities[-1] if cities else country
         requests: List[Tuple[str, List[str], List[str]]] = []
         slot_requests: Dict[str, List[Tuple[str, List[str], List[str]]]] = {}
 
-        def plan(slot: str, *pairs: Tuple[str, List[str], List[str]]) -> None:
-            slot_requests[slot] = list(pairs)
-            for pair in pairs:
+        def city_of(idx: int, day: Dict[str, Any]) -> str:
+            return _city_name(day.get("destination_city") or "") or (cities[idx % len(cities)] if cities else country)
+
+        def plan(slot: str, *pairs: Optional[Tuple[str, List[str], List[str]]]) -> None:
+            slot_requests[slot] = [pair for pair in pairs if pair]
+            for pair in slot_requests[slot]:
                 if pair not in requests:
                     requests.append(pair)
 
+        def sight_request(activity: str, city: str) -> Optional[Tuple[str, List[str], List[str]]]:
+            activity = re.sub(r"\b(observation deck|visit|experience|tour)\b", "", activity, flags=re.IGNORECASE)
+            found = hint_request(f"{activity} {city}", [city])
+            return found if found and found[1] else None
+
         if not cover:
-            hinted = hint_request(cover_hint, cities + [country]) if cover_hint else None
-            plan("cover", *([hinted] if hinted else []), (f"{base_city} {country}", [], [base_city]))
+            plan("cover", hint_request(cover_hint, cities + [country]), (f"{base_city} {country}", [], [base_city]))
         if not hero:
             plan("hero", (f"{last_city} {country}", [], [last_city]), (f"{base_city} {country}", [], [base_city]))
         for idx, (number, day) in enumerate(zip(numbers, days)):
-            city = day.get("destination_city") or (cities[idx % len(cities)] if cities else country)
-            acts = [a for a in day.get("activities") or [] if a.get("title")]
-            city_pair = (f"{city} {country}", [], [city])
-            hinted = hint_request(day_hints[number], [city]) if day_hints.get(number) else None
-            if not day_main[number] and hinted:
-                plan(f"day{number}", hinted, *([(f"{acts[0]['title']} {city}", _subject_terms(acts[0]["title"]), [city])] if acts and _subject_terms(acts[0]["title"]) else []), city_pair)
-            elif not day_main[number]:
-                if acts and _subject_terms(acts[0]["title"]):
-                    plan(f"day{number}", (f"{acts[0]['title']} {city}", _subject_terms(acts[0]["title"]), [city]), city_pair)
-                else:
-                    plan(f"day{number}", city_pair)
-            second = [hint_request(day_hints2[number], [city])] if day_hints2.get(number) else []
-            if not day_second[number] and len(acts) > 1 and _subject_terms(acts[1]["title"]):
-                second.append((f"{acts[1]['title']} {city}", _subject_terms(acts[1]["title"]), [city]))
-            if not day_second[number] and second and second[0]:
-                plan(f"day{number}b", *[s for s in second if s])
+            city = city_of(idx, day)
+            acts = [a["title"] for a in day.get("activities") or [] if a.get("title") and not _LOGISTICS.search(a["title"])]
+            if not day_main[number]:
+                plan(f"day{number}", hint_request(day_hints.get(number, ""), [city]),
+                     sight_request(acts[0], city) if acts else None, (f"{city} {country}", [], [city]))
+            if not day_second[number]:
+                plan(f"day{number}b", hint_request(day_hints2.get(number, ""), [city]),
+                     sight_request(acts[1], city) if len(acts) > 1 else None)
 
         # A city seen on several days needs several different photos of it.
         city_days: Dict[str, int] = {}
         for idx, day in enumerate(days):
-            city = day.get("destination_city") or (cities[idx % len(cities)] if cities else country)
+            city = city_of(idx, day)
             city_days[f"{city} {country}"] = city_days.get(f"{city} {country}", 0) + 1
         want = {query: min(4, n + 1) for query, n in city_days.items()}
         found = photo_lookup.find_photos(requests, want=want) if requests else {}
@@ -620,7 +704,7 @@ def _collect_photos(
                 day_main[number] = reuse
         # Spare photos of the same city become each day's second picture.
         for idx, number in enumerate(numbers):
-            city = days[idx].get("destination_city") or ""
+            city = _city_name(days[idx].get("destination_city") or "")
             if not day_second[number] and city:
                 spare = next((p for q in found if photo_lookup.mentions([city], q)
                               for p in found[q] if p.path not in used), None)
@@ -1116,8 +1200,8 @@ def _draw_interior(c, doc, data: Dict[str, Any]) -> None:
     c.drawImage(str(LOGO_DARK), MARGIN, H - 16.4 * mm, width=logo_w, height=logo_w * LOGO_RATIO, mask="auto")
     c.setFillColor(NAVY)
     header = data["header"]
-    c.setFont(DISPLAY, _fit_size(header, DISPLAY, 7.4, 85 * mm, min_size=5))
-    c.drawRightString(W - 43 * mm, H - 8.6 * mm, header)
+    c.setFont(DISPLAY, _fit_size(header, DISPLAY, 10, 115 * mm, min_size=6))
+    c.drawRightString(W - 26 * mm, H - 10 * mm, header)
     c.restoreState()
     _draw_footer(c, doc.page, data["contact"])
 
@@ -1163,7 +1247,8 @@ def _info_bar(day, st, self_drive: bool) -> Table:
         ("BACKGROUND", (0, 0), (-1, -1), NAVY), ("VALIGN", (0, 0), (-1, -1), "TOP"),
         ("LEFTPADDING", (0, 0), (-1, -1), 4.2 * mm), ("RIGHTPADDING", (0, 0), (-1, -1), 3 * mm),
         ("TOPPADDING", (0, 0), (-1, 0), 4.2 * mm), ("BOTTOMPADDING", (0, 0), (-1, 0), 1.6 * mm),
-        ("TOPPADDING", (0, 1), (-1, 1), 0.5 * mm), ("BOTTOMPADDING", (0, 1), (-1, 1), 5.6 * mm),
+        ("TOPPADDING", (0, 1), (-1, 1), 0.5 * mm), ("BOTTOMPADDING", (0, 1), (-1, 1), 4.6 * mm),
+        ("LINEBEFORE", (1, 0), (-1, -1), 0.5, colors.Color(1, 1, 1, alpha=0.4)),
     ])
 
 
@@ -1189,41 +1274,42 @@ def _overnight_box(day, st) -> Table:
 
 
 def _day_page(day, br, ctx, st) -> List[Flowable]:
-    """One day on exactly one page: the banner shrinks (93 mm down to 50 mm) to make room for long days."""
+    """One day on exactly one page: the banner and the bottom pictures share the room the text leaves."""
     number = day["number"]
     photos = ctx["day_photos"].get(number, [])
     banner_photo = photos[0][0] if photos else None
-    small = list(ctx["small_photos"].get(number, []))
+    small = [p for p, _caption in ctx["small_photos"].get(number, []) if p][:2]
     points = day["points"] or ["Free time to explore at your own pace."]
 
-    def parts(points_now, with_photos):
+    def text_block(points_now):
         top = []
         if len(br["stops"]) > 1:
-            top += [Spacer(1, 6 * mm), RouteStepper(br["stops"], day["reached"], CONTENT_W), Spacer(1, 3.5 * mm)]
+            top += [Spacer(1, 5 * mm), RouteStepper(br["stops"], day["reached"], CONTENT_W), Spacer(1, 3 * mm)]
         else:
-            top += [Spacer(1, 6 * mm)]
-        top += [_info_bar(day, st, br["self_drive"]), Spacer(1, 8 * mm),
-                Paragraph(f"YOUR DAY {number} ACTIVITIES", st["day_head"]), Spacer(1, 3 * mm),
-                _activity_list(points_now, st), Spacer(1, 9 * mm), _overnight_box(day, st)]
+            top += [Spacer(1, 5 * mm)]
+        top += [_info_bar(day, st, br["self_drive"]), Spacer(1, 5 * mm),
+                Paragraph(f"YOUR DAY {number} ACTIVITIES", st["day_head"]), Spacer(1, 2 * mm),
+                _activity_list(points_now, st), Spacer(1, 5 * mm), _overnight_box(day, st)]
         if day["note"]:
             note = day["note"] if day["note"].lower().startswith("travel note") else f"Travel note: {day['note']}"
-            top += [Spacer(1, 2.6 * mm), Paragraph(_rich(_truncate(note, 260)), st["note"])]
-        bottom = []
-        row = _photo_row(small, st) if with_photos else None
-        if row:
-            bottom = [row]
-        return top, bottom
+            top += [Spacer(1, 2 * mm), Paragraph(_rich(_truncate(note, 260)), st["note"])]
+        return top
 
+    gap = 3 * mm
+    banner_min, banner_max = 58 * mm, 95 * mm
+    photo_min, photo_best, photo_max = 42 * mm, 62 * mm, 72 * mm
     for points_now, with_photos in ((points, True), (points[:4], True), (points[:4], False)):
-        top, bottom = parts(points_now, with_photos)
-        rest = _height(top) + _height(bottom) + 5 * mm
-        if BODY_H - rest >= 50 * mm:
+        top = text_block(points_now)
+        room = BODY_H + DayPhotos.DROP - _height(top) - 2 * mm  # for the banner and the pictures
+        if not with_photos or room - banner_min - gap >= photo_min:
             break
-    banner_h = max(50 * mm, min(93 * mm, BODY_H - rest))
-    page = [DayBanner(banner_photo, CONTENT_W, banner_h, f"DAY {number:02d}", day["title"])] + top
-    if bottom:
-        page += [PushDown(_height(bottom))] + bottom
-    return page
+    if small and with_photos:
+        banner_h = max(banner_min, min(banner_max, room - gap - photo_best))
+        bottom = DayPhotos(small, max(photo_min, min(photo_max, room - gap - banner_h)))
+        tail = [PushDown(bottom.height), bottom]
+    else:
+        banner_h, tail = max(banner_min, min(banner_max, room - DayPhotos.DROP)), []
+    return [DayBanner(banner_photo, CONTENT_W, banner_h, f"DAY {number:02d}", day["title"])] + top + tail
 
 
 def _glance_page(br, st) -> List[Flowable]:
@@ -1371,7 +1457,7 @@ def _plan_photos(br: Dict[str, Any], photos: Dict[str, Any]) -> Dict[str, Any]:
     manual = bool(photos.get("manual"))
 
     def caption_for(number: int, slot: int, fallback: str) -> str:
-        if manual:  # the picture's own place name, not the AI's idea of the photo
+        if manual or fallback:  # the picture's own place name, not the AI's idea of the photo
             return fallback
         d = by_number.get(number) or {}
         if len(d.get("captions") or []) > slot:

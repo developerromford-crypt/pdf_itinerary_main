@@ -199,7 +199,7 @@ def _offline_fallback_template(
             summary = f"Arrive in {city}, collect transport ({transport_mode}), and check in to your hotel."
         elif d == num_days:
             title = f"Departure from {city}"
-            summary = f"Breakfast at hotel, check out, and transfer for your departure flight."
+            summary = "Breakfast at hotel, check out, and transfer for your departure flight."
         else:
             title = f"Explore {city} & Scenic Surroundings"
             summary = f"Full day discovering {city}'s highlights and scenic routes."

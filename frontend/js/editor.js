@@ -4,8 +4,8 @@ let TRIP_PICTURES = {}; // pictures that belong to the whole trip; day pictures 
 
 // Every place a picture is printed in the PDF. A slot missing from the plan is chosen automatically.
 const TRIP_SLOTS = [["cover", "Cover"], ["hero", "Tour highlights page"], ["spot1", "Photography page 1"], ["spot2", "Photography page 2"], ["package", "Inclusions page"]];
-const DAY_SLOTS = [["banner", "Day banner"], ["left", "Small picture, left"], ["right", "Small picture, right"]];
-const CAPTIONED = /^(spot\d|day\d+\.(left|right))$/;
+const DAY_SLOTS = [["banner", "Day banner"], ["left", "Bottom picture, left"], ["right", "Bottom picture, right"]];
+const CAPTIONED = /^spot\d$/; // the only pictures with a printed caption
 
 let PICTURES_LOADING = false;
 
@@ -219,6 +219,16 @@ function slotName(el) {
   return card ? `Day ${Number(card.dataset.dayIdx) + 1} · ${label}` : label;
 }
 
+// A failure here must not stop the replacement itself.
+async function keepPicture(photoId, name) {
+  try {
+    const kept = await API.post(`/api/itineraries/${CURRENT_ITINERARY.id}/photos/${photoId}/keep`, { name });
+    if (kept.saved) showToast(`Picture saved in the Image Database under ${kept.country}.`);
+  } catch (err) {
+    showToast(`Replaced, but not saved in the Image Database: ${err.message}`, true);
+  }
+}
+
 /**
  * The replace window: the current picture beside the new one, with the pictures to choose from below.
  * Resolves {photo_id, caption, everywhere} or null (cancelled).
@@ -241,6 +251,8 @@ function askReplacement({ name, old, others }) {
           <input type="file" accept="image/*" data-file />
           <label>Or paste a picture link</label>
           <div class="rep-link"><input data-url placeholder="https://..." /><button type="button" class="btn btn-outline btn-sm" data-rep="link">Use link</button></div>
+          <label>Place name (optional, to search this picture later)</label>
+          <input data-name placeholder="e.g. Chapel Bridge, Lucerne" maxlength="160" />
         </div>
       </div>
       ${others.length ? `<label class="rep-everywhere"><input type="checkbox" data-everywhere checked />
@@ -255,6 +267,9 @@ function askReplacement({ name, old, others }) {
     el.querySelector(".modal").classList.add("rep-modal");
 
     let chosenId = null;
+    const nameInput = el.querySelector("[data-name]");
+    // a picture from the Image Database already has its name
+    const syncName = () => (nameInput.disabled = !!next && !next.own);
     const show = (choice, id = null) => {
       next = choice;
       chosenId = id;
@@ -262,6 +277,7 @@ function askReplacement({ name, old, others }) {
         ? `<img src="${next.preview}" alt="New picture" />`
         : `<div class="pic-empty">Not chosen yet</div>`;
       el.querySelector('[data-rep="apply"]').disabled = !next;
+      syncName();
       browser.marks();
     };
     const browser = createImageBrowser(el.querySelector("[data-browser]"), {
@@ -289,11 +305,13 @@ function askReplacement({ name, old, others }) {
       }
       busy(false);
       el.querySelector('[data-rep="apply"]').disabled = !next;
+      syncName();
     };
     // An upload or a link is saved at once so it can be previewed; it is used only after "Replace picture".
     const preview = (saved) => show({
       preview: `/api/pdf/photos/${saved.photo_id}/thumb`,
       caption: "",
+      own: true, // uploaded or linked: also filed in the Image Database
       request: async () => saved,
     });
     el.querySelector("[data-file]").addEventListener("change", (e) => {
@@ -318,7 +336,15 @@ function askReplacement({ name, old, others }) {
       }
       if (action === "apply" && next) {
         const everywhere = !!el.querySelector("[data-everywhere]")?.checked;
-        return run(async () => done({ photo_id: (await next.request()).photo_id, caption: next.caption, everywhere }));
+        return run(async () => {
+          const { photo_id } = await next.request();
+          let caption = next.caption;
+          if (next.own) {
+            caption = nameInput.value.trim();
+            if (await askYesNo("Save this picture in the Image Database?")) await keepPicture(photo_id, caption);
+          }
+          done({ photo_id, caption, everywhere });
+        });
       }
     });
   });
@@ -345,7 +371,8 @@ async function onPictureClick(e) {
     const prefix = (entry) => (entry?.caption || "").match(/^(Coming next|Journey memories): /)?.[0] || "";
     const entryFor = (previous) => ({
       photo_id: picked.photo_id,
-      caption: picked.caption ? prefix(previous) + picked.caption : previous?.caption || "",
+      // without a new name keep only a caption staff can see; a hidden one would misname the new picture
+      caption: picked.caption ? prefix(previous) + picked.caption : CAPTIONED.test(key) ? previous?.caption || "" : "",
       credit: "",
     });
     setSlot(el, entryFor(old));
@@ -553,17 +580,12 @@ document.addEventListener("DOMContentLoaded", () => {
     if (CURRENT_ITINERARY) openItineraryInChatbot(CURRENT_ITINERARY.id);
   });
 
-  document.getElementById("ed-generate-pdf-btn").addEventListener("click", async (e) => {
-    if (!CURRENT_ITINERARY) return;
-    const button = e.currentTarget;
+  // Saves what is on screen, makes the PDF and shows it.
+  async function makePdf(button, photos) {
+    const label = button.textContent;
     const tpl = document.getElementById("ed-pdf-template").value || null;
-    const choice = await askPhotoSource({
-      destination: CURRENT_ITINERARY.destination_country || "",
-      days: CURRENT_ITINERARY.num_days || 0,
-      canKeep: hasPictures(collectPhotoPlan()),
-    });
-    if (!choice) return;
-    button.disabled = true;
+    const buttons = [document.getElementById("ed-generate-pdf-btn"), document.getElementById("ed-regenerate-pdf-btn")];
+    buttons.forEach((b) => (b.disabled = true));
     button.textContent = "Creating PDF...";
     try {
       if (EDITOR_DIRTY) await saveEditorVersion(); // the PDF prints what is on screen
@@ -571,16 +593,33 @@ document.addEventListener("DOMContentLoaded", () => {
       await API.post(`/api/itineraries/${id}/pdf`, {
         version_number: CURRENT_ITINERARY.active_version.version_number,
         template_override: tpl,
-        ...photoChoiceBody(choice),
+        ...photos,
       });
       await openItineraryInEditor(id, CURRENT_ITINERARY.active_version.version_number);
       showToast("PDF generated!");
       document.getElementById("ed-current-pdf").scrollIntoView({ behavior: "smooth" });
+      await offerToSavePictures(id, CURRENT_ITINERARY.active_version.version_number);
     } catch (err) {
       showToast(err.message, true);
     } finally {
-      button.disabled = false;
-      button.textContent = "Generate PDF";
+      buttons.forEach((b) => (b.disabled = false));
+      button.textContent = label;
     }
+  }
+
+  document.getElementById("ed-generate-pdf-btn").addEventListener("click", async (e) => {
+    if (!CURRENT_ITINERARY) return;
+    const button = e.currentTarget;
+    const choice = await askPhotoSource({
+      destination: CURRENT_ITINERARY.destination_country || "",
+      days: CURRENT_ITINERARY.num_days || 0,
+      canKeep: hasPictures(collectPhotoPlan()),
+    });
+    if (choice) await makePdf(button, photoChoiceBody(choice));
+  });
+
+  // At the end of the page: straight to a new PDF with the text and pictures as edited
+  document.getElementById("ed-regenerate-pdf-btn").addEventListener("click", (e) => {
+    if (CURRENT_ITINERARY) makePdf(e.currentTarget, { photo_mode: "saved" });
   });
 });
